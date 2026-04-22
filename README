@@ -1,0 +1,181 @@
+# 🌍 Smart Environmental Monitoring & Waste Management System
+
+A **Full-Stack Application** designed to monitor and manage environmental issues such as garbage dumping, sewage leaks, and pollution in urban areas.
+
+This system enables users to report issues with images and location, while providing an admin dashboard to efficiently track and resolve problems.
+
+---
+
+## 🚀 Key Features
+
+### 👤 User Module
+
+* 📍 Report issues with live location (map integration)
+* 📸 Upload images of environmental problems
+* 📝 Provide detailed descriptions
+* 🌐 View all reported issues on map
+
+### 🛠️ Admin Module
+
+* 🔐 Secure admin login
+* 📊 View all reported issues
+* ✅ Update issue status (Pending → Resolved)
+* 🗑️ Delete reports
+
+---
+
+## 🧠 System Architecture
+
+This is a **Full-Stack Application** consisting of:
+
+* **Frontend (Client):** React (Vite)
+* **Backend (Server):** Flask (REST API)
+* **Database:** SQLite
+* **Communication:** REST APIs using Axios
+
+---
+
+## 🧑‍💻 Tech Stack
+
+### Frontend
+
+* React.js
+* Vite
+* Leaflet (Maps)
+* Axios
+
+### Backend
+
+* Flask
+* Flask-CORS
+* Flask-JWT-Extended
+
+### Database
+
+* SQLite (database.db)
+
+---
+
+## 📁 Project Structure
+
+smart-env/
+│
+├── backend/
+│   ├── app.py
+│   ├── config.py
+│   ├── models/
+│   ├── routes/
+│   ├── uploads/
+│   └── database.db
+│
+├── frontend/
+│   ├── src/
+│   ├── public/
+│   └── package.json
+│
+└── README.md
+
+---
+
+## ⚙️ Installation & Setup
+
+### 🔹 1. Clone Repository
+
+git clone https://github.com/your-username/smart-env.git
+cd smart-env
+
+---
+
+### 🔹 2. Backend Setup
+
+cd backend
+python -m venv venv
+venv\Scripts\activate
+pip install -r requirements.txt
+python app.py
+
+Backend runs on:
+http://localhost:5000
+
+---
+
+### 🔹 3. Frontend Setup
+
+cd frontend
+npm install
+npm run dev
+
+Frontend runs on:
+http://localhost:5173
+
+---
+
+## 🌐 Application Flow
+
+1. User reports an issue with image + location
+2. Data is sent to Flask backend via API
+3. Backend stores data in SQLite database
+4. Admin views reports in dashboard
+5. Admin updates or deletes reports
+
+---
+
+## 🔐 API Endpoints
+
+### User APIs
+
+POST /report
+GET /reports
+
+### Admin APIs
+
+POST /admin/login
+GET /admin/reports
+PUT /admin/update/<id>
+DELETE /admin/delete/<id>
+
+---
+
+## 📸 Image Upload Note
+
+Ensure backend serves uploaded images correctly:
+
+app.config['UPLOAD_FOLDER'] = 'uploads'
+
+Access images via:
+http://localhost:5000/uploads/<filename>
+
+---
+
+## 🚀 Deployment
+
+* Frontend → Vercel / Netlify
+* Backend → Render / Railway
+
+---
+
+## 🎯 Future Enhancements
+
+* AI-based waste detection
+* Real-time alerts
+* Mobile app version
+* User authentication system
+
+---
+
+## 👥 Contributors
+
+* Your Name
+* Team Members
+
+---
+
+## 📜 License
+
+MIT License
+
+---
+
+## 💡 Project Goal
+
+To build a scalable full-stack solution that helps cities maintain cleanliness and efficiently manage environmental issues.
