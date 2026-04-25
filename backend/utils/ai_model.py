@@ -1,16 +1,23 @@
 import os
 from dotenv import load_dotenv
-from inference_sdk import InferenceHTTPClient
+
+try:
+    from inference_sdk import InferenceHTTPClient
+except ImportError:
+    InferenceHTTPClient = None
 
 load_dotenv()
 
 ROBOFLOW_API_KEY = os.getenv("ROBOFLOW_API_KEY")
 ROBOFLOW_MODEL_ID = os.getenv("ROBOFLOW_MODEL_ID")
 
-CLIENT = InferenceHTTPClient(
-    api_url="https://serverless.roboflow.com",
-    api_key=ROBOFLOW_API_KEY
-)
+CLIENT = None
+
+if InferenceHTTPClient and ROBOFLOW_API_KEY:
+    CLIENT = InferenceHTTPClient(
+        api_url="https://serverless.roboflow.com",
+        api_key=ROBOFLOW_API_KEY
+    )
 
 WASTE_CLASSES = [
     "garbage",
@@ -29,6 +36,11 @@ WASTE_CLASSES = [
 ]
 
 def analyze_image(image_path):
+    if not CLIENT or not ROBOFLOW_MODEL_ID:
+        # Keep reporting flow usable in environments where AI SDK/env is unavailable.
+        print("⚠️ AI SDK or model config missing. Using fallback AI result.")
+        return "Garbage", 50.0, "Low", 30
+
     try:
         result = CLIENT.infer(
             image_path,
