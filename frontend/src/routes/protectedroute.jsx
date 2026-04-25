@@ -7,8 +7,11 @@ export default function ProtectedRoute({ children, allowedRole }) {
     return <Navigate to="/" />;
   }
 
-  if (allowedRole && role !== allowedRole) {
-    return <Navigate to="/" />;
+  if (allowedRole) {
+    const allowedRoles = Array.isArray(allowedRole) ? allowedRole : [allowedRole];
+    if (!allowedRoles.includes(role)) {
+      return <Navigate to="/" />;
+    }
   }
 
   return children;

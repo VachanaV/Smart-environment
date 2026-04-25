@@ -24,14 +24,36 @@ export default function AdminDashboard() {
     fetchReports();
   };
 
+  const assignNearestWorker = async (id) => {
+    try {
+      const response = await API.post(`/report/${id}/assign-worker`, {
+        admin_name: localStorage.getItem("user_name") || "Admin"
+      });
+
+      const distance = response?.data?.assignment_distance_km;
+      if (distance !== null && distance !== undefined) {
+        alert(`✅ Task assigned to nearest worker (${distance} km away)`);
+      } else {
+        alert("✅ Task assigned using fallback worker selection");
+      }
+      fetchReports();
+    } catch (err) {
+      alert(err?.response?.data?.error || "Failed to assign worker");
+    }
+  };
+
   const deleteReport = async (id) => {
     await API.delete(`/report/${id}`);
     fetchReports();
   };
 
   const logout = () => {
-    localStorage.removeItem("admin");
-    navigate("/admin");
+    localStorage.removeItem("token");
+    localStorage.removeItem("role");
+    localStorage.removeItem("user_id");
+    localStorage.removeItem("user_name");
+    localStorage.removeItem("user_phone");
+    navigate("/admin/login");
   };
 
   const total = reports.length;
@@ -183,6 +205,12 @@ export default function AdminDashboard() {
                   📈 Impact Score: {(r.impact_score || (r.priority || 0) / 10).toFixed(1)}/10
                 </p>
 
+                {r.assigned_worker_phone && (
+                  <p className="mt-2 text-sm text-blue-700 font-medium">
+                    👷 Assigned Worker: {r.assigned_worker_phone}
+                  </p>
+                )}
+
                 <p className="text-sm text-gray-600 mt-2">
                   {r.description}
                 </p>
@@ -196,12 +224,11 @@ export default function AdminDashboard() {
                 <div className="flex gap-2 mt-4 flex-wrap">
                   <button
                     onClick={() => {
-                      updateStatus(r.id, "In Progress");
-                      alert("🚛 BBMP Team assigned successfully!");
+                      assignNearestWorker(r.id);
                     }}
                     className="bg-blue-600 text-white px-3 py-1 rounded text-sm hover:bg-blue-700"
                   >
-                    Assign Team
+                    Assign Nearest Worker
                   </button>
 
                   <button

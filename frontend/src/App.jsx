@@ -1,6 +1,11 @@
 import { BrowserRouter, Routes, Route } from "react-router-dom";
 
 import Login from "./pages/Login";
+import Register from "./pages/Register";
+import WorkerRegister from "./pages/WorkerRegister";
+import AdminLogin from "./pages/AdminLogin";
+import AdminRegister from "./pages/AdminRegister";
+import WorkerDashboard from "./pages/WorkerDashboard";
 
 import Home from "./pages/Home";
 import Report from "./pages/Report";
@@ -41,8 +46,12 @@ function App() {
   return (
     <BrowserRouter>
       <Routes>
-        {/* Login */}
+        {/* Login & Register */}
         <Route path="/" element={<Login />} />
+        <Route path="/register" element={<Register />} />
+        <Route path="/worker/register" element={<WorkerRegister />} />
+        <Route path="/admin/login" element={<AdminLogin />} />
+        <Route path="/admin/register" element={<AdminRegister />} />
 
         {/* Citizen Routes */}
         <Route
@@ -96,6 +105,15 @@ function App() {
               <CitizenLayout>
                 <Alerts />
               </CitizenLayout>
+            </ProtectedRoute>
+          }
+        />
+
+        <Route
+          path="/worker/dashboard"
+          element={
+            <ProtectedRoute allowedRole="worker">
+              <WorkerDashboard />
             </ProtectedRoute>
           }
         />
