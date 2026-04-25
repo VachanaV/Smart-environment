@@ -5,7 +5,7 @@ class Config:
     SECRET_KEY = "supersecretkey"
     SQLALCHEMY_DATABASE_URI = "sqlite:///database.db"
     SQLALCHEMY_TRACK_MODIFICATIONS = False
-    JWT_SECRET_KEY = "jwt-secret"
+    JWT_SECRET_KEY = os.getenv("JWT_SECRET_KEY", "change-this-dev-jwt-secret-to-32-plus-bytes")
     UPLOAD_FOLDER = os.path.join(BASE_DIR, "uploads")
     ALLOWED_IMAGE_EXTENSIONS = {"png", "jpg", "jpeg", "gif", "webp"}
     TWILIO_ACCOUNT_SID = os.getenv("TWILIO_ACCOUNT_SID", "")

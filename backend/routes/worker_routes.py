@@ -1,4 +1,5 @@
 from datetime import datetime
+import os
 
 from flask import Blueprint, jsonify, request
 from flask_jwt_extended import get_jwt_identity, jwt_required
@@ -6,6 +7,7 @@ from flask_jwt_extended import get_jwt_identity, jwt_required
 from config import Config
 from models.db import Report, User, WorkerNotification, db
 from utils.file_handler import save_file
+from utils.resolution_verifier import verify_worker_resolution
 
 worker_bp = Blueprint("worker_bp", __name__)
 
@@ -115,9 +117,11 @@ def submit_proof():
     task_id = request.form.get("task_id")
     note = request.form.get("note", "").strip()
     file = request.files.get("image")
+    latitude = request.form.get("latitude")
+    longitude = request.form.get("longitude")
 
-    if not task_id or not note or not file:
-        return jsonify({"error": "Task, proof image, and note are required"}), 400
+    if not task_id or not note or not file or not latitude or not longitude:
+        return jsonify({"error": "Task, proof image, note, latitude, and longitude are required"}), 400
 
     task = Report.query.filter_by(id=task_id, assigned_worker_phone=worker.phone).first()
     if not task:
@@ -125,25 +129,56 @@ def submit_proof():
 
     try:
         proof_filename = save_file(file, Config.UPLOAD_FOLDER)
+
+        task.status = "Worker Proof Submitted"
+        task.resolution_status = "Worker Proof Submitted"
+
+        task.worker_after_image = proof_filename
+        task.worker_after_latitude = float(latitude)
+        task.worker_after_longitude = float(longitude)
+
         task.completion_image_path = proof_filename
         task.completion_note = note
         task.completed_by_worker_at = datetime.utcnow()
-        task.status = "Completed"
+
+        verification = verify_worker_resolution(
+            report=task,
+            after_image_path=os.path.join(Config.UPLOAD_FOLDER, proof_filename),
+            worker_latitude=latitude,
+            worker_longitude=longitude
+        )
+
+        task.resolution_ai_result = verification.get("ai_result")
+        task.resolution_confidence = verification.get("confidence")
+        task.resolution_distance_meters = verification.get("distance_meters")
+        task.false_completion_flag = verification.get("false_completion_flag", False)
+
+        if verification.get("verified"):
+            task.status = "Awaiting Citizen Confirmation"
+            task.resolution_status = "AI Verified"
+            notification_detail = f"Proof submitted for report #{task.id}. Awaiting citizen confirmation."
+            notification_category = "success"
+        else:
+            task.status = "Reopened"
+            task.resolution_status = "Reopened"
+            notification_detail = f"Proof for report #{task.id} failed verification: {verification.get('reason')}"
+            notification_category = "warning"
 
         db.session.add(
             WorkerNotification(
                 worker_phone=worker.phone,
-                title="Proof submitted successfully",
-                detail=f"Proof submitted for report #{task.id}. Awaiting admin verification.",
-                category="success"
+                title="Proof verification completed",
+                detail=notification_detail,
+                category=notification_category
             )
         )
 
         db.session.commit()
 
         return jsonify({
-            "message": "Proof submitted successfully",
-            "task": _serialize_report(task)
+            "message": "Proof submitted and verified",
+            "task": _serialize_report(task),
+            "verification": verification
         }), 200
     except Exception as exc:
         db.session.rollback()

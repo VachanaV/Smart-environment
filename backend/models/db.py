@@ -37,10 +37,32 @@ class Report(db.Model):
     ai_result = db.Column(db.String(50))         # Garbage / Not Garbage
     ai_confidence = db.Column(db.Float)          # %
 
+    # 🔐 AI trust + cache fields
+    image_hash = db.Column(db.String(128), index=True, nullable=True)
+    perceptual_hash = db.Column(db.String(64), index=True, nullable=True)
+    authenticity_status = db.Column(db.String(30), nullable=True)  # Real / Fake / Suspicious
+    authenticity_score = db.Column(db.Float, nullable=True)        # %
+    duplicate_of_report_id = db.Column(db.Integer, nullable=True)
+
     # 🕒 Time tracking
     created_at = db.Column(db.DateTime, default=datetime.utcnow)
     timestamp = db.Column(db.DateTime, default=datetime.utcnow)
     resolved_time = db.Column(db.DateTime, nullable=True)
+
+    # Worker proof / resolution verification
+    worker_after_image = db.Column(db.String(255), nullable=True)
+    worker_after_latitude = db.Column(db.Float, nullable=True)
+    worker_after_longitude = db.Column(db.Float, nullable=True)
+
+    resolution_status = db.Column(db.String(50), default="Not Started")
+    # Not Started / Worker Proof Submitted / AI Verified / Awaiting Citizen Confirmation / Resolved / Reopened
+
+    resolution_ai_result = db.Column(db.String(100), nullable=True)
+    resolution_confidence = db.Column(db.Float, nullable=True)
+
+    resolution_distance_meters = db.Column(db.Float, nullable=True)
+    citizen_verified = db.Column(db.Boolean, default=False)
+    false_completion_flag = db.Column(db.Boolean, default=False)
 
 
 class User(db.Model):

@@ -130,7 +130,10 @@ export default function Report() {
         setAiData(err.response.data);
       }
 
-      alert("❌ Error submitting report");
+      const backendError = err.response?.data?.error;
+      const backendInsight = err.response?.data?.insight;
+      const errorMessage = backendError || backendInsight || "Error submitting report";
+      alert(`❌ ${errorMessage}`);
     } finally {
       setLoading(false);
     }

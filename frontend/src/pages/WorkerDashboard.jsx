@@ -37,6 +37,21 @@ function markerIcon(priority) {
   });
 }
 
+function getCurrentPosition() {
+  return new Promise((resolve, reject) => {
+    if (!navigator.geolocation) {
+      reject(new Error("Geolocation is not supported in this browser."));
+      return;
+    }
+
+    navigator.geolocation.getCurrentPosition(resolve, reject, {
+      enableHighAccuracy: true,
+      timeout: 10000,
+      maximumAge: 0
+    });
+  });
+}
+
 export default function WorkerDashboard() {
   const navigate = useNavigate();
   const [dashboard, setDashboard] = useState(fallbackDashboard);
@@ -134,6 +149,10 @@ export default function WorkerDashboard() {
 
     try {
       setSubmittingProof(true);
+      const position = await getCurrentPosition();
+      formData.append("latitude", String(position.coords.latitude));
+      formData.append("longitude", String(position.coords.longitude));
+
       await API.post("/worker/proof", formData, {
         headers: {
           Authorization: `Bearer ${token}`,
@@ -153,7 +172,7 @@ export default function WorkerDashboard() {
       setSelectedTaskId(refresh.data?.assignedTasks?.[0]?.id || "");
     } catch (err) {
       console.error("Proof submit error:", err);
-      alert(err.response?.data?.error || "Failed to submit proof.");
+      alert(err.response?.data?.error || err.message || "Failed to submit proof.");
     } finally {
       setSubmittingProof(false);
     }
