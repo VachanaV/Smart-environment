@@ -2,7 +2,6 @@ import { MapContainer, TileLayer, Marker, useMapEvents, useMap } from "react-lea
 import { useState, useEffect } from "react";
 import API from "../services/api";
 
-// 📍 Click to pick location
 function LocationPicker({ setCoords }) {
   useMapEvents({
     click(e) {
@@ -22,7 +21,6 @@ function LocationPicker({ setCoords }) {
   return null;
 }
 
-// 🧠 Smooth map movement
 function MapController({ coords }) {
   const map = useMap();
 
@@ -52,8 +50,8 @@ export default function Report() {
   const [locationInput, setLocationInput] = useState("");
   const [suggestions, setSuggestions] = useState([]);
   const [loading, setLoading] = useState(false);
+  const [aiData, setAiData] = useState(null);
 
-  // 🔍 Search
   const handleSearch = async (value) => {
     setLocationInput(value);
 
@@ -80,7 +78,6 @@ export default function Report() {
     }
   };
 
-  // 📍 Select location
   const selectLocation = (place) => {
     if (!place || !place.geometry || !place.geometry.coordinates) return;
 
@@ -97,7 +94,6 @@ export default function Report() {
     setSuggestions([]);
   };
 
-  // 📤 Submit
   const submit = async () => {
     if (
       !form.image ||
@@ -119,9 +115,9 @@ export default function Report() {
 
     try {
       setLoading(true);
-      await API.post("/report", data);
 
-      alert("✅ Report submitted successfully");
+      const res = await API.post("/report", data);
+      setAiData(res.data);
 
       setForm({ image: null, issue_type: "Garbage", description: "" });
       setCoords(null);
@@ -129,20 +125,25 @@ export default function Report() {
       setSuggestions([]);
     } catch (err) {
       console.error(err);
+
+      if (err.response?.data) {
+        setAiData(err.response.data);
+      }
+
       alert("❌ Error submitting report");
     } finally {
       setLoading(false);
     }
   };
 
+  const confidence = aiData?.confidence || aiData?.ai_confidence;
+
   return (
     <div className="p-6 max-w-xl mx-auto bg-white shadow rounded-xl">
-
       <h1 className="text-2xl font-bold mb-4 text-center">
         Report an Issue
       </h1>
 
-      {/* Image */}
       <input
         type="file"
         onChange={(e) =>
@@ -151,7 +152,6 @@ export default function Report() {
         className="mb-3"
       />
 
-      {/* Issue Type */}
       <select
         value={form.issue_type}
         onChange={(e) =>
@@ -164,7 +164,6 @@ export default function Report() {
         <option>Lake Pollution</option>
       </select>
 
-      {/* Description */}
       <textarea
         placeholder="Describe the issue..."
         value={form.description}
@@ -174,7 +173,6 @@ export default function Report() {
         className="w-full border p-2 mb-3 rounded"
       />
 
-      {/* 🔍 Search */}
       <div className="relative mb-3">
         <input
           type="text"
@@ -199,7 +197,6 @@ export default function Report() {
         )}
       </div>
 
-      {/* Map */}
       <p className="mb-1 text-sm text-gray-600">
         👉 Search → click map to fine-tune exact street location
       </p>
@@ -223,21 +220,74 @@ export default function Report() {
           )}
       </MapContainer>
 
-      {/* Coordinates */}
       {coords && (
         <p className="text-sm text-gray-600 mb-3">
           📍 Lat: {coords.lat.toFixed(5)}, Lng: {coords.lng.toFixed(5)}
         </p>
       )}
 
-      {/* Submit */}
       <button
         onClick={submit}
         disabled={loading}
         className="w-full bg-blue-500 text-white p-2 rounded hover:bg-blue-600"
       >
-        {loading ? "Submitting..." : "Submit Report"}
+        {loading ? "Analyzing & Submitting..." : "Submit Report"}
       </button>
+
+      {aiData && (
+        <div className="mt-6 p-5 rounded-xl border bg-white shadow-lg">
+          <h2 className="text-lg font-semibold mb-3 text-gray-800">
+            🧠 AI Verdict
+          </h2>
+
+          {aiData.ai_result === "Garbage" && (
+            <p className="text-green-600 font-medium mb-2">
+              ✅ Waste issue verified
+            </p>
+          )}
+
+          {aiData.ai_result && (
+            <p className="text-md font-medium">
+              AI Detected:{" "}
+              <span className="text-blue-600 font-semibold">
+                {aiData.ai_result}
+              </span>
+            </p>
+          )}
+
+          {confidence && (
+            <p className="text-sm mt-1">
+              📊 Confidence: {confidence}%
+            </p>
+          )}
+
+          {aiData.severity && (
+            <p className="mt-2 font-medium">
+              {aiData.severity === "High" && "🔴"}
+              {aiData.severity === "Medium" && "🟡"}
+              {aiData.severity === "Low" && "🟢"} Severity: {aiData.severity}
+            </p>
+          )}
+
+          {aiData.recommendation && (
+            <>
+              <p className="mt-3 text-sm">
+                🚛 {aiData.recommendation}
+              </p>
+
+              <p className="text-xs text-gray-500">
+                ⏱ Estimated response: {aiData.estimated_time}
+              </p>
+            </>
+          )}
+
+          {aiData.error && (
+            <p className="mt-3 text-red-600 font-semibold">
+              ⚠️ {aiData.error}
+            </p>
+          )}
+        </div>
+      )}
     </div>
   );
 }
