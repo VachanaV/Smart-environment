@@ -1,181 +1,164 @@
-# 🌍 Smart Environmental Monitoring & Waste Management System
+# Smart Environmental Monitoring System
 
-A **Full-Stack Application** designed to monitor and manage environmental issues such as garbage dumping, sewage leaks, and pollution in urban areas.
+Smart Environmental Monitoring is a full-stack application for reporting, assigning, and tracking environmental cleanup work such as garbage dumping and local waste accumulation.
 
-This system enables users to report issues with images and location, while providing an admin dashboard to efficiently track and resolve problems.
+The app uses OTP-based login, AI-assisted report analysis, GPS-based worker assignment, and proof upload workflows for workers and admins.
 
----
+## Key Features
 
-## 🚀 Key Features
+### Citizen / User
 
-### 👤 User Module
+- OTP-only login
+- Submit issue reports with image, description, and map location
+- View submitted reports and status updates
 
-* 📍 Report issues with live location (map integration)
-* 📸 Upload images of environmental problems
-* 📝 Provide detailed descriptions
-* 🌐 View all reported issues on map
+### Worker
 
-### 🛠️ Admin Module
+- OTP-only login
+- View assigned work on the worker dashboard
+- Mark work completed directly from each report card
+- Upload after-cleanup proof image inline on the assigned task
+- See worker completion status immediately in the dashboard
 
-* 🔐 Secure admin login
-* 📊 View all reported issues
-* ✅ Update issue status (Pending → Resolved)
-* 🗑️ Delete reports
+### Admin
 
----
+- OTP-only login
+- View all reports in the admin dashboard
+- See worker completion details, proof image, and completion time
+- Backfill worker GPS data for assignment support
 
-## 🧠 System Architecture
-
-This is a **Full-Stack Application** consisting of:
-
-* **Frontend (Client):** React (Vite)
-* **Backend (Server):** Flask (REST API)
-* **Database:** SQLite
-* **Communication:** REST APIs using Axios
-
----
-
-## 🧑‍💻 Tech Stack
+## Tech Stack
 
 ### Frontend
 
-* React.js
-* Vite
-* Leaflet (Maps)
-* Axios
+- React
+- Vite
+- React Router
+- Axios
+- Leaflet
 
 ### Backend
 
-* Flask
-* Flask-CORS
-* Flask-JWT-Extended
+- Flask
+- Flask-CORS
+- Flask-JWT-Extended
+- SQLAlchemy
+- SQLite
 
-### Database
+### AI / Vision
 
-* SQLite (database.db)
+- Local YOLOv8n-based detection pipeline
+- Image hashing and duplicate detection
+- Resolution verification for worker proof images
 
----
+## Project Structure
 
-## 📁 Project Structure
-
-smart-env/
-│
+```text
+Smart-environment/
 ├── backend/
 │   ├── app.py
 │   ├── config.py
 │   ├── models/
 │   ├── routes/
-│   ├── uploads/
-│   └── database.db
-│
+│   ├── utils/
+│   └── uploads/
 ├── frontend/
 │   ├── src/
 │   ├── public/
 │   └── package.json
-│
-└── README.md
+└── README
+```
 
----
+## Setup
 
-## ⚙️ Installation & Setup
+### Backend
 
-### 🔹 1. Clone Repository
-
-git clone https://github.com/your-username/smart-env.git
-cd smart-env
-
----
-
-### 🔹 2. Backend Setup
-
+```bash
 cd backend
-python -m venv venv
-venv\Scripts\activate
+python -m venv .venv
+.venv\Scripts\activate
 pip install -r requirements.txt
 python app.py
+```
 
-Backend runs on:
+Backend runs at:
+
+```text
 http://localhost:5000
+```
 
----
+### Frontend
 
-### 🔹 3. Frontend Setup
-
+```bash
 cd frontend
 npm install
 npm run dev
+```
 
-Frontend runs on:
+Frontend runs at:
+
+```text
 http://localhost:5173
+```
 
----
+## Application Flow
 
-## 🌐 Application Flow
+1. Citizen logs in with phone number and OTP.
+2. Citizen reports an issue with an image and location.
+3. Backend analyzes the report and assigns it to the nearest available worker when possible.
+4. Worker logs in with OTP, opens the assigned report card, and uploads proof of cleanup.
+5. Worker completion data is shown in both the worker dashboard and admin dashboard.
+6. Admin reviews the report, proof image, and current resolution status.
 
-1. User reports an issue with image + location
-2. Data is sent to Flask backend via API
-3. Backend stores data in SQLite database
-4. Admin views reports in dashboard
-5. Admin updates or deletes reports
+## Important API Endpoints
 
----
+### Authentication
 
-## 🔐 API Endpoints
+- `POST /api/send-otp`
+- `POST /api/verify-otp`
+- `POST /api/admin/send-otp`
+- `POST /api/admin/verify-otp`
 
-### User APIs
+### Reports
 
-POST /report
-GET /reports
+- `POST /api/report`
+- `GET /api/reports`
+- `PUT /api/report/<id>`
+- `DELETE /api/report/<id>`
 
-### Admin APIs
+### Worker
 
-POST /admin/login
-GET /admin/reports
-PUT /admin/update/<id>
-DELETE /admin/delete/<id>
+- `GET /api/worker/dashboard`
+- `POST /api/worker/proof`
 
----
+### Admin
 
-## 📸 Image Upload Note
+- `POST /api/admin/workers/backfill-gps`
 
-Ensure backend serves uploaded images correctly:
+## Uploaded Images
 
-app.config['UPLOAD_FOLDER'] = 'uploads'
+Uploaded files are served from the backend uploads folder.
 
-Access images via:
+Access pattern:
+
+```text
 http://localhost:5000/uploads/<filename>
+```
 
----
+## Notes
 
-## 🚀 Deployment
+- Login is OTP-only for citizen, worker, and admin flows.
+- Worker proof upload now happens inside each assigned report card.
+- Admin dashboard shows whether work was completed and displays the uploaded proof.
+- The app currently uses SQLite for local development.
 
-* Frontend → Vercel / Netlify
-* Backend → Render / Railway
+## Future Improvements
 
----
+- Real-time notifications
+- Mobile-friendly worker proof capture
+- Role-based audit logs
+- Deployment-ready environment variables and production configuration
 
-## 🎯 Future Enhancements
+## License
 
-* AI-based waste detection
-* Real-time alerts
-* Mobile app version
-* User authentication system
-
----
-
-## 👥 Contributors
-
-* Your Name
-* Team Members
-
----
-
-## 📜 License
-
-MIT License
-
----
-
-## 💡 Project Goal
-
-To build a scalable full-stack solution that helps cities maintain cleanliness and efficiently manage environmental issues.
+MIT
