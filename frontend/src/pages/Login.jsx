@@ -4,10 +4,9 @@ import API from "../services/api";
 
 export default function Login() {
   const navigate = useNavigate();
-  const [step, setStep] = useState(1); // Step 1: Phone | Step 2: OTP + Password
+  const [step, setStep] = useState(1); // Step 1: Phone | Step 2: OTP
   const [phone, setPhone] = useState("");
   const [otp, setOtp] = useState("");
-  const [password, setPassword] = useState("");
   const [devOtp, setDevOtp] = useState("");
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
@@ -72,8 +71,8 @@ export default function Login() {
     e.preventDefault();
     setError("");
 
-    if (!otp.trim() || !password.trim()) {
-      setError("OTP and password are required");
+    if (!otp.trim()) {
+      setError("OTP is required");
       return;
     }
 
@@ -88,7 +87,6 @@ export default function Login() {
       const response = await API.post("/verify-otp", {
         phone: phone.replace(/[- ]/g, ""),
         otp: otp.trim(),
-        password: password.trim(),
         role: roleMap[selectedRole]
       });
 
@@ -118,7 +116,7 @@ export default function Login() {
       if (err.response?.data?.error) {
         setError(err.response.data.error);
       } else {
-        setError("Login failed. Please check OTP and password.");
+        setError("Login failed. Please check OTP.");
       }
     } finally {
       setLoading(false);
@@ -223,7 +221,7 @@ export default function Login() {
           </>
         )}
 
-        {/* Step 2: OTP & Password */}
+        {/* Step 2: OTP */}
         {step === 2 && (
           <>
             {/* Error message */}
@@ -258,18 +256,6 @@ export default function Login() {
                 className="w-full border border-white/40 bg-white/70 px-4 py-3 rounded-2xl mb-3 text-sm text-emerald-950 placeholder:text-emerald-800/60 focus:outline-none focus:ring-2 focus:ring-emerald-400/90 focus:border-emerald-300 transition duration-200"
               />
 
-              {/* Password */}
-              <input
-                type="password"
-                placeholder="Enter Your Password"
-                value={password}
-                onChange={(e) => {
-                  setPassword(e.target.value);
-                  setError("");
-                }}
-                className="w-full border border-white/40 bg-white/70 px-4 py-3 rounded-2xl mb-4 text-sm text-emerald-950 placeholder:text-emerald-800/60 focus:outline-none focus:ring-2 focus:ring-emerald-400/90 focus:border-emerald-300 transition duration-200"
-              />
-
               {/* Login Button */}
               <button
                 type="submit"
@@ -285,7 +271,6 @@ export default function Login() {
                 onClick={() => {
                   setStep(1);
                   setOtp("");
-                  setPassword("");
                   setDevOtp("");
                   setError("");
                 }}

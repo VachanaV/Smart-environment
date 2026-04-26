@@ -7,7 +7,6 @@ export default function AdminLogin() {
   const [step, setStep] = useState(1);
   const [phone, setPhone] = useState("");
   const [otp, setOtp] = useState("");
-  const [password, setPassword] = useState("");
   const [devOtp, setDevOtp] = useState("");
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
@@ -45,8 +44,8 @@ export default function AdminLogin() {
     setError("");
 
     const phoneDigits = phone.replace(/\D/g, "");
-    if (!otp.trim() || !password.trim()) {
-      setError("OTP and password are required");
+    if (!otp.trim()) {
+      setError("OTP is required");
       return;
     }
 
@@ -54,8 +53,7 @@ export default function AdminLogin() {
     try {
       const response = await API.post("/admin/verify-otp", {
         phone: phoneDigits,
-        otp: otp.trim(),
-        password: password.trim()
+        otp: otp.trim()
       });
 
       localStorage.setItem("token", response.data.token);
@@ -67,7 +65,7 @@ export default function AdminLogin() {
       alert(`✅ Welcome back, ${response.data.name}!`);
       navigate("/admin/dashboard");
     } catch (err) {
-      setError(err.response?.data?.error || "Admin login failed. Please check OTP and password.");
+      setError(err.response?.data?.error || "Admin login failed. Please check OTP.");
     } finally {
       setLoading(false);
     }
@@ -87,7 +85,7 @@ export default function AdminLogin() {
       <div className="relative z-10 w-full max-w-md rounded-3xl border border-white/70 bg-gradient-to-br from-white/95 to-emerald-50/95 p-6 shadow-[0_22px_55px_rgba(3,28,18,0.45)] sm:p-8">
         <div className="text-center mb-6">
           <h1 className="text-2xl font-bold text-[#0f766e]">Admin Login</h1>
-          <p className="text-sm text-[#5b6777] mt-2">Phone + OTP + Password</p>
+          <p className="text-sm text-[#5b6777] mt-2">Phone + OTP</p>
         </div>
 
         {error && (
@@ -131,14 +129,6 @@ export default function AdminLogin() {
               className="w-full rounded-xl border border-[#e3e8ef] px-4 py-3 outline-none focus:border-[#0f766e] focus:ring-2 focus:ring-[#0f766e]/10"
             />
 
-            <input
-              type="password"
-              placeholder="Enter password"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              className="w-full rounded-xl border border-[#e3e8ef] px-4 py-3 outline-none focus:border-[#0f766e] focus:ring-2 focus:ring-[#0f766e]/10"
-            />
-
             <button
               type="submit"
               disabled={loading}
@@ -152,7 +142,6 @@ export default function AdminLogin() {
               onClick={() => {
                 setStep(1);
                 setOtp("");
-                setPassword("");
                 setDevOtp("");
               }}
               className="rounded-xl border border-[#0f766e] px-4 py-3 text-[#0f766e] font-semibold hover:bg-[#e6fcf5] transition"

@@ -65,6 +65,7 @@ export default function AdminDashboard() {
   const pending = reports.filter(r => r.status === "Pending").length;
   const progress = reports.filter(r => r.status === "In Progress").length;
   const resolved = reports.filter(r => r.status === "Resolved").length;
+  const workerCompleted = reports.filter(r => r.worker_completed || r.completed_by_worker_at).length;
   const resolutionRate = total ? ((resolved / total) * 100).toFixed(1) : 0;
 
   const sortedReports = [...reports].sort(
@@ -72,7 +73,11 @@ export default function AdminDashboard() {
   );
 
   const filteredReports = sortedReports
-    .filter(r => (filter === "All" ? true : r.severity === filter || r.status === filter))
+    .filter(r => {
+      if (filter === "All") return true;
+      if (filter === "Work Completed") return Boolean(r.worker_completed || r.completed_by_worker_at);
+      return r.severity === filter || r.status === filter;
+    })
     .filter(r =>
       `${r.issue_type} ${r.description}`.toLowerCase().includes(search.toLowerCase())
     );
@@ -82,6 +87,13 @@ export default function AdminDashboard() {
     if (status === "In Progress") return "bg-blue-100 text-blue-700";
     if (status === "Resolved") return "bg-green-100 text-green-700";
     return "bg-gray-100 text-gray-700";
+  };
+
+  const isWorkerCompleted = (report) => Boolean(report.worker_completed || report.completed_by_worker_at);
+
+  const getWorkerCompletionStyle = (report) => {
+    if (isWorkerCompleted(report)) return "bg-emerald-100 text-emerald-700";
+    return "bg-orange-100 text-orange-700";
   };
 
   const getCardStyle = (severity) => {
@@ -170,6 +182,11 @@ export default function AdminDashboard() {
             <p>Resolved</p>
           </div>
 
+          <div className="bg-emerald-100 p-4 rounded-xl shadow text-center">
+            <h2 className="text-2xl font-bold">{workerCompleted}</h2>
+            <p>Work Completed</p>
+          </div>
+
           <div className="bg-white p-4 rounded-xl shadow text-center">
             <h2 className="text-2xl font-bold">{resolutionRate}%</h2>
             <p>Resolution Rate</p>
@@ -197,6 +214,7 @@ export default function AdminDashboard() {
             <option>Pending</option>
             <option>In Progress</option>
             <option>Resolved</option>
+            <option>Work Completed</option>
           </select>
         </div>
 
@@ -266,6 +284,41 @@ export default function AdminDashboard() {
                     {r.status}
                   </span>
                 </div>
+
+                <div className="mt-2">
+                  <span className={`px-2 py-1 rounded text-sm ${getWorkerCompletionStyle(r)}`}>
+                    Work Completed: {isWorkerCompleted(r) ? "Yes" : "No"}
+                  </span>
+                </div>
+
+                {r.worker_completion_status && (
+                  <p className="mt-2 text-sm text-emerald-700 font-medium">
+                    Worker Resolution Status: {r.worker_completion_status}
+                  </p>
+                )}
+
+                {r.completion_note && (
+                  <p className="mt-2 text-sm text-gray-700">
+                    Completion Note: {r.completion_note}
+                  </p>
+                )}
+
+                {(r.completion_image || r.worker_after_image) && (
+                  <div className="mt-3">
+                    <p className="text-xs font-semibold text-gray-600 mb-2">Worker Proof Image</p>
+                    <img
+                      src={r.completion_image || r.worker_after_image}
+                      className="w-full h-36 object-cover rounded border"
+                      alt="worker proof"
+                    />
+                  </div>
+                )}
+
+                {r.completed_by_worker_at && (
+                  <p className="mt-2 text-xs text-gray-500">
+                    Completed By Worker At: {r.completed_by_worker_at}
+                  </p>
+                )}
 
                 <p className="mt-3 text-xs text-emerald-700 font-medium">
                   Auto-assigned to the nearest GPS-enabled worker when available.

@@ -7,7 +7,6 @@ export default function Register() {
   const [formData, setFormData] = useState({
     name: "",
     phone: "",
-    password: "",
     address: ""
   });
   const [error, setError] = useState("");
@@ -32,14 +31,6 @@ export default function Register() {
       setError("Phone number must be 10 digits");
       return false;
     }
-    if (!formData.password.trim()) {
-      setError("Password is required");
-      return false;
-    }
-    if (formData.password.length < 6) {
-      setError("Password must be at least 6 characters");
-      return false;
-    }
     if (!formData.address.trim()) {
       setError("Address is required");
       return false;
@@ -60,7 +51,6 @@ export default function Register() {
       const payload = {
         name: formData.name.trim(),
         phone: formData.phone.trim(),
-        password: formData.password.trim(),
         address: formData.address.trim(),
         role: "citizen"
       };
@@ -76,7 +66,7 @@ export default function Register() {
       alert(`✅ ${response.data.message} Welcome, ${response.data.name}!`);
 
       // Reset form and redirect to login
-      setFormData({ name: "", phone: "", password: "", address: "" });
+      setFormData({ name: "", phone: "", address: "" });
       setError("");
       navigate("/");
     } catch (err) {
@@ -147,16 +137,6 @@ export default function Register() {
             name="phone"
             placeholder="Phone Number (10 digits)"
             value={formData.phone}
-            onChange={handleChange}
-            className="w-full border border-white/40 bg-white/70 px-4 py-3 rounded-2xl mb-3 text-sm text-emerald-950 placeholder:text-emerald-800/60 focus:outline-none focus:ring-2 focus:ring-emerald-400/90 focus:border-emerald-300 transition duration-200"
-          />
-
-          {/* Password */}
-          <input
-            type="password"
-            name="password"
-            placeholder="Password (minimum 6 characters)"
-            value={formData.password}
             onChange={handleChange}
             className="w-full border border-white/40 bg-white/70 px-4 py-3 rounded-2xl mb-3 text-sm text-emerald-950 placeholder:text-emerald-800/60 focus:outline-none focus:ring-2 focus:ring-emerald-400/90 focus:border-emerald-300 transition duration-200"
           />

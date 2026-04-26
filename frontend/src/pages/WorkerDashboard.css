@@ -121,6 +121,15 @@
   background: var(--primary-dark);
 }
 
+.btn-ghost {
+  background: #eef2f7;
+  color: #334155;
+}
+
+.btn-ghost:hover {
+  background: #e2e8f0;
+}
+
 .worker-main-grid {
   max-width: 1320px;
   margin: 18px auto;
@@ -352,6 +361,51 @@
   object-fit: cover;
   border-radius: 10px;
   margin-top: 10px;
+}
+
+.task-action-row {
+  margin-top: 10px;
+  display: flex;
+  justify-content: flex-start;
+}
+
+.inline-proof-box {
+  margin-top: 10px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: #f8fbfd;
+  padding: 10px;
+  display: grid;
+  gap: 10px;
+}
+
+.inline-proof-box label {
+  display: grid;
+  gap: 6px;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.inline-proof-box input,
+.inline-proof-box textarea {
+  width: 100%;
+  padding: 10px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  font-size: 14px;
+  outline: none;
+  background: #fff;
+}
+
+.inline-proof-box input:focus,
+.inline-proof-box textarea:focus {
+  border-color: #8ad4cc;
+  box-shadow: 0 0 0 3px rgba(15, 118, 110, 0.12);
+}
+
+.inline-proof-actions {
+  display: flex;
+  gap: 8px;
 }
 
 .upload-panel {

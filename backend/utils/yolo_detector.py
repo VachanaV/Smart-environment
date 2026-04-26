@@ -16,7 +16,8 @@ _MODEL = None
 WASTE_KEYWORDS = [
     "garbage", "trash", "waste", "plastic", "bag", "bottle", "paper",
     "cardboard", "carton", "can", "metal", "glass", "litter",
-    "dump", "sewage", "cup", "wrapper", "container"
+    "dump", "sewage", "cup", "wrapper", "container", "debris",
+    "dirt", "scrap", "pile", "mess", "scattered"
 ]
 
 TEXT_HINT_KEYWORDS = {
@@ -82,9 +83,9 @@ def _image_clutter_score(image_path: str) -> dict:
         hsv = cv2.cvtColor(image, cv2.COLOR_BGR2HSV)
         saturation_std = float(np.std(hsv[:, :, 1]))
 
-        edge_score = min(edge_ratio / 0.16 * 100, 100)
-        texture_score = min(texture_var / 300 * 100, 100)
-        color_noise_score = min(saturation_std / 80 * 100, 100)
+        edge_score = min(edge_ratio / 0.11 * 100, 100)
+        texture_score = min(texture_var / 180 * 100, 100)
+        color_noise_score = min(saturation_std / 70 * 100, 100)
 
         clutter_score = (
             edge_score * 0.45
@@ -215,10 +216,10 @@ def detect_waste(image_path: str, description: str = "", issue_type: str = "") -
 
         # Adaptive confidence: changes based on image content
         confidence = (
-            best_yolo_conf * 0.50
-            + clutter_score * 0.25
-            + min(total_boxes * 5, 30)
-            + text_score * 0.80
+            best_yolo_conf * 0.45
+            + clutter_score * 0.35
+            + min(total_boxes * 6, 40)
+            + text_score * 0.85
         )
 
         if detected_count >= 5:
@@ -233,7 +234,7 @@ def detect_waste(image_path: str, description: str = "", issue_type: str = "") -
         confidence = max(0, min(confidence, 96))
 
         # Strong rejection first
-        if not detections and confidence < 40 and clutter_score < 40:
+        if not detections and confidence < 35 and clutter_score < 35:
             return _response(
                 ai_result="Not Garbage",
                 confidence=confidence,
@@ -247,7 +248,7 @@ def detect_waste(image_path: str, description: str = "", issue_type: str = "") -
             )
 
         # Garbage decision
-        if detections or confidence >= 55 or clutter_score >= 55:
+        if detections or confidence >= 50 or clutter_score >= 50:
             return _response(
                 ai_result="Garbage",
                 confidence=confidence,

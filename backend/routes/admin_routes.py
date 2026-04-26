@@ -1,10 +1,11 @@
 from datetime import datetime, timedelta
 import random
 import re
+import secrets
 
 from flask import Blueprint, jsonify, request
 from flask_jwt_extended import get_jwt_identity, jwt_required
-from werkzeug.security import check_password_hash, generate_password_hash
+from werkzeug.security import generate_password_hash
 
 from models.db import AdminAccount, User, db
 from utils.location_utils import geocode_area_to_coords
@@ -42,8 +43,8 @@ def register_admin():
     phone = _normalize_phone(data.get("phone"))
     password = (data.get("password") or "").strip()
 
-    if not name or not email or not phone or not password:
-        return jsonify({"error": "Name, email, phone, and password are required"}), 400
+    if not name or not email or not phone:
+        return jsonify({"error": "Name, email, and phone are required"}), 400
 
     if not _validate_bbmp_email(email):
         return jsonify({"error": "Official email must end with @bbmp.com"}), 400
@@ -51,8 +52,11 @@ def register_admin():
     if len(phone) != 10:
         return jsonify({"error": "Phone number must be 10 digits"}), 400
 
-    if len(password) < 6:
+    if password and len(password) < 6:
         return jsonify({"error": "Password must be at least 6 characters"}), 400
+
+    if not password:
+        password = secrets.token_urlsafe(24)
 
     existing_phone = AdminAccount.query.filter_by(phone=phone).first()
     if existing_phone:
@@ -125,10 +129,9 @@ def verify_admin_otp():
     data = request.json or {}
     phone = _normalize_phone(data.get("phone"))
     otp = re.sub(r"\D", "", (data.get("otp") or "").strip())
-    password = (data.get("password") or "").strip()
 
-    if not phone or not otp or not password:
-        return jsonify({"error": "Phone, OTP, and password are required"}), 400
+    if not phone or not otp:
+        return jsonify({"error": "Phone and OTP are required"}), 400
 
     if len(otp) != 6:
         return jsonify({"error": "OTP must be 6 digits"}), 400
@@ -142,9 +145,6 @@ def verify_admin_otp():
 
     if not admin.otp_expires_at or datetime.utcnow() > admin.otp_expires_at:
         return jsonify({"error": "OTP has expired. Request a new one."}), 401
-
-    if not check_password_hash(admin.password, password):
-        return jsonify({"error": "Invalid password"}), 401
 
     try:
         admin.otp = None

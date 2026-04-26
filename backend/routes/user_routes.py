@@ -1,13 +1,14 @@
 from flask import Blueprint, request, jsonify
 from models.db import db, User
 from datetime import datetime, timedelta
-from werkzeug.security import generate_password_hash, check_password_hash
+from werkzeug.security import generate_password_hash
 from utils.jwt_handler import generate_token
 from utils.location_utils import geocode_area_to_coords
 from utils.sms_handler import send_otp_sms
 import re
 import random
 import os
+import secrets
 
 user_bp = Blueprint("user_bp", __name__)
 
@@ -31,8 +32,8 @@ def register():
         return jsonify({"error": "Invalid role"}), 400
 
     # Validate required fields
-    if not data.get("name") or not data.get("phone") or not data.get("password"):
-        return jsonify({"error": "Name, phone, and password are required"}), 400
+    if not data.get("name") or not data.get("phone"):
+        return jsonify({"error": "Name and phone are required"}), 400
 
     if role == "worker" and not data.get("assigned_area"):
         return jsonify({"error": "Assigned area is required for worker registration"}), 400
@@ -46,15 +47,17 @@ def register():
     assigned_area = data.get("assigned_area", "").strip()
     worker_latitude = data.get("worker_latitude")
     worker_longitude = data.get("worker_longitude")
-    password = data.get("password").strip()
+    password = (data.get("password") or "").strip()
 
     if role == "worker":
         # Store assigned area in address field for worker profiles
         address = assigned_area
 
-    # Validate password length
-    if len(password) < 6:
+    # Password is optional in OTP-first mode. Keep a secure hash for model compatibility.
+    if password and len(password) < 6:
         return jsonify({"error": "Password must be at least 6 characters"}), 400
+    if not password:
+        password = secrets.token_urlsafe(24)
 
     # Validate phone format (10 digits)
     phone_digits = re.sub(r"\D", "", phone)
@@ -176,12 +179,11 @@ def verify_otp():
     data = request.json
     phone = data.get("phone", "").strip()
     otp = re.sub(r"\D", "", data.get("otp", "").strip())
-    password = data.get("password", "").strip()
     expected_role = data.get("role", "").strip().lower()
 
     # Validate inputs
-    if not phone or not otp or not password:
-        return jsonify({"error": "Phone, OTP, and password are required"}), 400
+    if not phone or not otp:
+        return jsonify({"error": "Phone and OTP are required"}), 400
 
     if len(otp) != 6:
         return jsonify({"error": "OTP must be 6 digits"}), 400
@@ -205,10 +207,6 @@ def verify_otp():
 
     if not user.otp_expires_at or datetime.utcnow() > user.otp_expires_at:
         return jsonify({"error": "OTP has expired. Request a new one."}), 401
-
-    # Verify password
-    if not check_password_hash(user.password, password):
-        return jsonify({"error": "Invalid password"}), 401
 
     try:
         # Clear OTP after successful verification

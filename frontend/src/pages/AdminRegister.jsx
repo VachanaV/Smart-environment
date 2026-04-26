@@ -7,8 +7,7 @@ export default function AdminRegister() {
   const [formData, setFormData] = useState({
     name: "",
     email: "",
-    phone: "",
-    password: ""
+    phone: ""
   });
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
@@ -37,11 +36,6 @@ export default function AdminRegister() {
       return false;
     }
 
-    if (!formData.password.trim() || formData.password.length < 6) {
-      setError("Password must be at least 6 characters");
-      return false;
-    }
-
     return true;
   };
 
@@ -54,8 +48,7 @@ export default function AdminRegister() {
       const response = await API.post("/admin/register", {
         name: formData.name.trim(),
         email: formData.email.trim().toLowerCase(),
-        phone: formData.phone.replace(/\D/g, ""),
-        password: formData.password.trim()
+        phone: formData.phone.replace(/\D/g, "")
       });
 
       alert(`✅ ${response.data.message}`);
@@ -114,18 +107,6 @@ export default function AdminRegister() {
               value={formData.phone}
               onChange={handleChange}
               placeholder="10-digit phone number"
-              className="w-full rounded-xl border border-[#e3e8ef] px-4 py-3 outline-none focus:border-[#0f766e] focus:ring-2 focus:ring-[#0f766e]/10"
-            />
-          </div>
-
-          <div>
-            <label className="block text-sm font-medium text-[#334155] mb-1">Password</label>
-            <input
-              type="password"
-              name="password"
-              value={formData.password}
-              onChange={handleChange}
-              placeholder="Minimum 6 characters"
               className="w-full rounded-xl border border-[#e3e8ef] px-4 py-3 outline-none focus:border-[#0f766e] focus:ring-2 focus:ring-[#0f766e]/10"
             />
           </div>

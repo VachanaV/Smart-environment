@@ -379,6 +379,8 @@ def get_reports():
 
             "completion_note": r.completion_note,
             "completed_by_worker_at": str(r.completed_by_worker_at) if r.completed_by_worker_at else None,
+            "worker_completed": bool(r.completed_by_worker_at),
+            "worker_completion_status": r.resolution_status,
 
             "worker_after_latitude": r.worker_after_latitude,
             "worker_after_longitude": r.worker_after_longitude,

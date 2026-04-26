@@ -43,6 +43,10 @@ function getReportCode(task) {
   return /^[A-Z0-9]{4}$/.test(value) ? value : "----";
 }
 
+function isWorkerCompleted(task) {
+  return Boolean(task?.workerCompleted || task?.workerCompletedAt || task?.completedOn);
+}
+
 function getCurrentPosition() {
   return new Promise((resolve, reject) => {
     if (!navigator.geolocation) {
@@ -63,11 +67,11 @@ export default function WorkerDashboard() {
   const [dashboard, setDashboard] = useState(fallbackDashboard);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
-  const [selectedTaskId, setSelectedTaskId] = useState("");
+  const [activeProofTaskId, setActiveProofTaskId] = useState(null);
   const [completionNote, setCompletionNote] = useState("");
   const [proofFile, setProofFile] = useState(null);
   const [proofPreview, setProofPreview] = useState("");
-  const [submittingProof, setSubmittingProof] = useState(false);
+  const [submittingProofTaskId, setSubmittingProofTaskId] = useState(null);
   const [failedTaskImages, setFailedTaskImages] = useState({});
 
   const token = localStorage.getItem("token");
@@ -93,10 +97,14 @@ export default function WorkerDashboard() {
         });
 
         setDashboard(response.data);
-        const firstTask = response.data?.assignedTasks?.[0]?.id || "";
-        setSelectedTaskId(firstTask);
       } catch (err) {
         console.error("Worker dashboard load error:", err);
+
+        if (err.response?.status === 401) {
+          handleAuthFailure();
+          return;
+        }
+
         setDashboard(fallbackDashboard);
         setError(err.response?.data?.error || "Failed to load live worker data. Showing fallback view.");
       } finally {
@@ -115,12 +123,28 @@ export default function WorkerDashboard() {
   }, [proofPreview]);
 
   useEffect(() => {
-    if (!selectedTaskId && assignedTasks.length > 0) {
-      setSelectedTaskId(String(assignedTasks[0].id));
+    const activeTaskStillExists = assignedTasks.some((task) => task.id === activeProofTaskId);
+    if (!activeTaskStillExists && activeProofTaskId !== null) {
+      setActiveProofTaskId(null);
+      setCompletionNote("");
+      setProofFile(null);
+      if (proofPreview) {
+        URL.revokeObjectURL(proofPreview);
+        setProofPreview("");
+      }
     }
-  }, [assignedTasks, selectedTaskId]);
+  }, [activeProofTaskId, assignedTasks, proofPreview]);
 
   const handleLogout = () => {
+    localStorage.removeItem("token");
+    localStorage.removeItem("role");
+    localStorage.removeItem("user_id");
+    localStorage.removeItem("user_name");
+    localStorage.removeItem("user_phone");
+    navigate("/");
+  };
+
+  const handleAuthFailure = () => {
     localStorage.removeItem("token");
     localStorage.removeItem("role");
     localStorage.removeItem("user_id");
@@ -141,47 +165,89 @@ export default function WorkerDashboard() {
     setProofPreview(URL.createObjectURL(file));
   };
 
-  const handleProofSubmit = async (event) => {
+  const handleOpenProofForm = (taskId) => {
+    if (proofPreview) {
+      URL.revokeObjectURL(proofPreview);
+    }
+
+    setActiveProofTaskId(taskId);
+    setCompletionNote("");
+    setProofFile(null);
+    setProofPreview("");
+  };
+
+  const handleCancelProofForm = () => {
+    if (proofPreview) {
+      URL.revokeObjectURL(proofPreview);
+    }
+
+    setActiveProofTaskId(null);
+    setCompletionNote("");
+    setProofFile(null);
+    setProofPreview("");
+  };
+
+  const handleProofSubmit = async (taskId, event) => {
     event.preventDefault();
 
-    if (!selectedTaskId || !proofFile || !completionNote.trim()) {
-      alert("Please select a task, upload proof image, and add a completion note.");
+    if (!proofFile) {
+      alert("Please upload a proof image.");
       return;
     }
 
     const formData = new FormData();
-    formData.append("task_id", selectedTaskId);
-    formData.append("note", completionNote.trim());
+    formData.append("task_id", String(taskId));
+    if (completionNote.trim()) {
+      formData.append("note", completionNote.trim());
+    }
     formData.append("image", proofFile);
 
     try {
-      setSubmittingProof(true);
-      const position = await getCurrentPosition();
-      formData.append("latitude", String(position.coords.latitude));
-      formData.append("longitude", String(position.coords.longitude));
+      setSubmittingProofTaskId(taskId);
 
-      await API.post("/worker/proof", formData, {
+      try {
+        const position = await getCurrentPosition();
+        formData.append("latitude", String(position.coords.latitude));
+        formData.append("longitude", String(position.coords.longitude));
+      } catch (geoError) {
+        console.warn("Geolocation unavailable. Submitting proof without location.", geoError);
+      }
+
+      const proofResponse = await API.post("/worker/proof", formData, {
         headers: {
           Authorization: `Bearer ${token}`,
           "Content-Type": "multipart/form-data"
         }
       });
 
-      alert("Proof submitted successfully.");
-      setCompletionNote("");
-      setProofFile(null);
-      setProofPreview("");
+      const updatedTask = proofResponse.data?.task;
+      if (updatedTask?.id) {
+        setDashboard((current) => ({
+          ...current,
+          assignedTasks: (current.assignedTasks || []).map((task) =>
+            task.id === updatedTask.id ? { ...task, ...updatedTask } : task
+          )
+        }));
+      }
 
+      handleCancelProofForm();
+
+      alert("Proof submitted successfully.");
       const refresh = await API.get("/worker/dashboard", {
         headers: { Authorization: `Bearer ${token}` }
       });
       setDashboard(refresh.data);
-      setSelectedTaskId(refresh.data?.assignedTasks?.[0]?.id || "");
     } catch (err) {
       console.error("Proof submit error:", err);
+
+      if (err.response?.status === 401) {
+        handleAuthFailure();
+        return;
+      }
+
       alert(err.response?.data?.error || err.message || "Failed to submit proof.");
     } finally {
-      setSubmittingProof(false);
+      setSubmittingProofTaskId(null);
     }
   };
 
@@ -279,6 +345,7 @@ export default function WorkerDashboard() {
                       <p><strong>Location:</strong> {task.locationLabel}</p>
                       <p><strong>Priority:</strong> {task.priority}</p>
                       <p><strong>Status:</strong> {task.status}</p>
+                      <p><strong>Work Completed By Worker:</strong> {isWorkerCompleted(task) ? "Yes" : "No"}</p>
                     </div>
                   </Popup>
                 </Marker>
@@ -306,6 +373,7 @@ export default function WorkerDashboard() {
                   <p><strong>Location / Ward:</strong> {task.ward}</p>
                   <p><strong>Time Reported:</strong> {task.reportedAt}</p>
                   <p><strong>Current Status:</strong> {task.status}</p>
+                  <p><strong>Work Completed By Worker:</strong> {isWorkerCompleted(task) ? "Yes" : "No"}</p>
                 </div>
 
                 <p className="task-description">{task.description}</p>
@@ -322,54 +390,63 @@ export default function WorkerDashboard() {
                     }}
                   />
                 )}
+
+                <div className="task-action-row">
+                  <button
+                    type="button"
+                    className="btn btn-primary"
+                    onClick={() => handleOpenProofForm(task.id)}
+                    disabled={submittingProofTaskId === task.id}
+                  >
+                    {isWorkerCompleted(task) ? "Update Proof Image" : "Mark Work Completed"}
+                  </button>
+                </div>
+
+                {activeProofTaskId === task.id && (
+                  <form className="inline-proof-box" onSubmit={(event) => handleProofSubmit(task.id, event)}>
+                    <label>
+                      Upload Cleaned-Area Image
+                      <input type="file" accept="image/*" onChange={handleProofImageChange} />
+                    </label>
+
+                    {proofPreview && (
+                      <div className="proof-preview-wrap">
+                        <img src={proofPreview} alt="Proof preview" className="proof-preview" />
+                      </div>
+                    )}
+
+                    <label>
+                      Completion Note (optional)
+                      <textarea
+                        rows={3}
+                        placeholder="Add short note (optional)..."
+                        value={completionNote}
+                        onChange={(e) => setCompletionNote(e.target.value)}
+                      />
+                    </label>
+
+                    <div className="inline-proof-actions">
+                      <button
+                        type="submit"
+                        className="btn btn-primary"
+                        disabled={submittingProofTaskId === task.id}
+                      >
+                        {submittingProofTaskId === task.id ? "Submitting..." : "Submit Proof"}
+                      </button>
+                      <button
+                        type="button"
+                        className="btn btn-ghost"
+                        onClick={handleCancelProofForm}
+                        disabled={submittingProofTaskId === task.id}
+                      >
+                        Cancel
+                      </button>
+                    </div>
+                  </form>
+                )}
               </article>
             ))}
           </div>
-        </section>
-
-        <section className="panel upload-panel">
-          <h2>Upload Proof</h2>
-          <form onSubmit={handleProofSubmit} className="proof-form">
-            <label>
-              Select Completed Task
-              <select
-                value={selectedTaskId}
-                onChange={(e) => setSelectedTaskId(e.target.value)}
-              >
-                <option value="">Select task</option>
-                {assignedTasks.map((task) => (
-                  <option key={task.id} value={task.id}>
-                    {getReportCode(task)} - {task.issueType}
-                  </option>
-                ))}
-              </select>
-            </label>
-
-            <label>
-              Upload After-Cleanup Image
-              <input type="file" accept="image/*" onChange={handleProofImageChange} />
-            </label>
-
-            {proofPreview && (
-              <div className="proof-preview-wrap">
-                <img src={proofPreview} alt="Proof preview" className="proof-preview" />
-              </div>
-            )}
-
-            <label>
-              Completion Note
-              <textarea
-                rows={4}
-                placeholder="Add short completion note..."
-                value={completionNote}
-                onChange={(e) => setCompletionNote(e.target.value)}
-              />
-            </label>
-
-            <button type="submit" className="btn btn-primary" disabled={submittingProof}>
-              {submittingProof ? "Submitting..." : "Submit Proof"}
-            </button>
-          </form>
         </section>
 
         <section className="panel profile-panel">

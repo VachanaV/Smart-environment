@@ -78,6 +78,8 @@ def _serialize_report(report):
         "workerNote": report.completion_note,
         "proofImage": _image_url(report.completion_image_path),
         "completedOn": report.completed_by_worker_at.strftime("%Y-%m-%d") if report.completed_by_worker_at else None,
+        "workerCompleted": bool(report.completed_by_worker_at),
+        "workerCompletedAt": report.completed_by_worker_at.isoformat() if report.completed_by_worker_at else None,
         "finalStatus": report.status
     }
 
@@ -119,11 +121,13 @@ def get_worker_dashboard():
         ]
     ]
 
+    completed_by_worker_count = len([task for task in tasks if task.completed_by_worker_at is not None])
+
     summary = {
         "workerName": worker.name,
         "assignedWard": worker.address,
         "tasksToday": active_tasks_count,
-        "completedTasks": len(history)
+        "completedTasks": completed_by_worker_count
     }
 
     profile = {
@@ -157,8 +161,8 @@ def submit_proof():
     latitude = request.form.get("latitude")
     longitude = request.form.get("longitude")
 
-    if not task_id or not note or not file or not latitude or not longitude:
-        return jsonify({"error": "Task, proof image, note, latitude, and longitude are required"}), 400
+    if not task_id or not file:
+        return jsonify({"error": "Task and proof image are required"}), 400
 
     task = Report.query.filter_by(id=task_id, assigned_worker_phone=worker.phone).first()
     if not task:
@@ -171,36 +175,48 @@ def submit_proof():
         task.resolution_status = "Worker Proof Submitted"
 
         task.worker_after_image = proof_filename
-        task.worker_after_latitude = float(latitude)
-        task.worker_after_longitude = float(longitude)
+
+        parsed_latitude = None
+        parsed_longitude = None
+        if latitude not in (None, "") and longitude not in (None, ""):
+            parsed_latitude = float(latitude)
+            parsed_longitude = float(longitude)
+
+        task.worker_after_latitude = parsed_latitude
+        task.worker_after_longitude = parsed_longitude
 
         task.completion_image_path = proof_filename
-        task.completion_note = note
+        task.completion_note = note or "Work completed by worker"
         task.completed_by_worker_at = datetime.utcnow()
 
-        verification = verify_worker_resolution(
-            report=task,
-            after_image_path=os.path.join(Config.UPLOAD_FOLDER, proof_filename),
-            worker_latitude=latitude,
-            worker_longitude=longitude
-        )
+        verification = None
+        if parsed_latitude is not None and parsed_longitude is not None:
+            verification = verify_worker_resolution(
+                report=task,
+                after_image_path=os.path.join(Config.UPLOAD_FOLDER, proof_filename),
+                worker_latitude=parsed_latitude,
+                worker_longitude=parsed_longitude
+            )
 
-        task.resolution_ai_result = verification.get("ai_result")
-        task.resolution_confidence = verification.get("confidence")
-        task.resolution_distance_meters = verification.get("distance_meters")
-        task.false_completion_flag = verification.get("false_completion_flag", False)
+            task.resolution_ai_result = verification.get("ai_result")
+            task.resolution_confidence = verification.get("confidence")
+            task.resolution_distance_meters = verification.get("distance_meters")
+            task.false_completion_flag = verification.get("false_completion_flag", False)
 
-        if verification.get("verified"):
-            task.status = "Resolved"
-            task.resolution_status = "Resolved"
-            task.resolved_time = datetime.utcnow()
-            notification_detail = f"Proof submitted for report #{task.id}. Automatically marked resolved."
-            notification_category = "success"
+            if verification.get("verified"):
+                task.status = "Resolved"
+                task.resolution_status = "Resolved"
+                task.resolved_time = datetime.utcnow()
+                notification_detail = f"Proof submitted for report #{task.id}. Automatically marked resolved."
+                notification_category = "success"
+            else:
+                task.status = "Reopened"
+                task.resolution_status = "Reopened"
+                notification_detail = f"Proof for report #{task.id} failed verification: {verification.get('reason')}"
+                notification_category = "warning"
         else:
-            task.status = "Reopened"
-            task.resolution_status = "Reopened"
-            notification_detail = f"Proof for report #{task.id} failed verification: {verification.get('reason')}"
-            notification_category = "warning"
+            notification_detail = f"Proof submitted for report #{task.id}. Awaiting review."
+            notification_category = "info"
 
         db.session.add(
             WorkerNotification(
@@ -214,7 +230,7 @@ def submit_proof():
         db.session.commit()
 
         return jsonify({
-            "message": "Proof submitted and verified",
+            "message": "Proof submitted successfully",
             "task": _serialize_report(task),
             "verification": verification
         }), 200

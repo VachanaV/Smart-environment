@@ -37,6 +37,8 @@ CORS(app, resources={
         "origins": [
             "http://localhost:5173",
             "http://127.0.0.1:5173",
+            "http://localhost:5174",
+            "http://127.0.0.1:5174",
             "http://localhost:3000"
         ],
         "methods": ["GET", "POST", "PUT", "DELETE", "OPTIONS"],
@@ -47,7 +49,25 @@ CORS(app, resources={
 
 # Initialize extensions
 db.init_app(app)
-JWTManager(app)
+jwt = JWTManager(app)
+
+
+@jwt.unauthorized_loader
+def handle_missing_jwt(reason):
+    print(f"JWT unauthorized: {reason}")
+    return {"error": "Authorization required", "detail": reason}, 401
+
+
+@jwt.invalid_token_loader
+def handle_invalid_jwt(reason):
+    print(f"JWT invalid: {reason}")
+    return {"error": "Invalid token", "detail": reason}, 401
+
+
+@jwt.expired_token_loader
+def handle_expired_jwt(jwt_header, jwt_payload):
+    print("JWT expired")
+    return {"error": "Token expired", "detail": "Please login again."}, 401
 
 # Register Blueprints
 app.register_blueprint(report_bp, url_prefix="/api")

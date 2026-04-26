@@ -7,8 +7,6 @@ export default function WorkerRegister() {
   const [formData, setFormData] = useState({
     name: "",
     phone: "",
-    password: "",
-    confirmPassword: "",
     assignedArea: "",
     workerLatitude: "",
     workerLongitude: ""
@@ -31,21 +29,6 @@ export default function WorkerRegister() {
     const phoneDigits = formData.phone.replace(/\D/g, "");
     if (!/^[0-9]{10}$/.test(phoneDigits)) {
       setError("Phone number must be 10 digits");
-      return false;
-    }
-
-    if (!formData.password.trim()) {
-      setError("Password is required");
-      return false;
-    }
-
-    if (formData.password.length < 6) {
-      setError("Password must be at least 6 characters");
-      return false;
-    }
-
-    if (formData.confirmPassword !== formData.password) {
-      setError("Password and confirm password do not match");
       return false;
     }
 
@@ -80,7 +63,6 @@ export default function WorkerRegister() {
       const payload = {
         name: formData.name.trim(),
         phone: formData.phone.replace(/\D/g, ""),
-        password: formData.password.trim(),
         assigned_area: formData.assignedArea.trim(),
         worker_latitude: formData.workerLatitude ? Number(formData.workerLatitude) : null,
         worker_longitude: formData.workerLongitude ? Number(formData.workerLongitude) : null,
@@ -148,24 +130,6 @@ export default function WorkerRegister() {
             name="phone"
             placeholder="Phone Number (10 digits)"
             value={formData.phone}
-            onChange={handleChange}
-            className="w-full border border-white/40 bg-white/70 px-4 py-3 rounded-2xl mb-3 text-sm text-emerald-950 placeholder:text-emerald-800/60 focus:outline-none focus:ring-2 focus:ring-emerald-400/90"
-          />
-
-          <input
-            type="password"
-            name="password"
-            placeholder="Password"
-            value={formData.password}
-            onChange={handleChange}
-            className="w-full border border-white/40 bg-white/70 px-4 py-3 rounded-2xl mb-3 text-sm text-emerald-950 placeholder:text-emerald-800/60 focus:outline-none focus:ring-2 focus:ring-emerald-400/90"
-          />
-
-          <input
-            type="password"
-            name="confirmPassword"
-            placeholder="Confirm Password"
-            value={formData.confirmPassword}
             onChange={handleChange}
             className="w-full border border-white/40 bg-white/70 px-4 py-3 rounded-2xl mb-3 text-sm text-emerald-950 placeholder:text-emerald-800/60 focus:outline-none focus:ring-2 focus:ring-emerald-400/90"
           />
