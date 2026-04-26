@@ -1,4 +1,4 @@
-"""Severity and priority engine for environmental reports."""
+"""Enhanced Severity and priority engine for environmental reports."""
 
 HIGH_KEYWORDS = {
     "sewage", "drain", "lake", "pollution", "overflow", "smell",
@@ -22,16 +22,10 @@ def calculate_severity(
     text_score: float = 0
 ) -> dict:
     """
-    Calculates severity dynamically.
-
-    Inputs:
-    - confidence: AI confidence from detector
-    - detected_count: number of waste detections
-    - nearby_count: reports nearby
-    - clutter_score: visual messiness score
-    - text_score: issue keyword score
+    Improved severity calculation with stronger variation and realism.
     """
 
+    # 🚫 If no garbage → always low
     if ai_result != "Garbage":
         return {
             "severity": "Low",
@@ -41,59 +35,68 @@ def calculate_severity(
             "estimated_time": "Not applicable",
             "map_marker_color": "green",
             "insight": "Image does not contain enough visual evidence of garbage.",
-            "impact_score": 15
+            "impact_score": 15,
+            "severity_reason": "AI did not detect garbage"
         }
 
     text = f"{description or ''} {issue_type or ''}".lower()
 
     score = 0
 
-    # 1. AI confidence contribution
-    score += min(confidence * 0.35, 35)
+    # 🔥 1. Confidence (0–50)
+    score += min(confidence * 0.50, 50)
 
-    # 2. Clutter / garbage spread contribution
-    score += min(clutter_score * 0.35, 35)
+    # 🔥 2. Clutter (0–50) → strong influence for visual density
+    score += min(clutter_score * 0.55, 50)
 
-    # 3. Object count contribution
-    score += min(detected_count * 6, 24)
+    # 🔥 3. Object count (0–35)
+    score += min(detected_count * 9, 35)
 
-    # 4. Nearby reports contribution
-    score += min(nearby_count * 7, 21)
+    # 🔥 4. Nearby reports (0–30)
+    score += min(nearby_count * 9, 30)
 
-    # 5. Text risk contribution
-    score += min(text_score, 25)
+    # 🔥 5. Text risk (0–30)
+    score += min(text_score * 1.15, 30)
 
-    # 6. Important keyword boost
+    # 🔥 6. Keyword boost (very important)
     if any(word in text for word in HIGH_KEYWORDS):
-        score += 15
+        score += 20
     elif any(word in text for word in MEDIUM_KEYWORDS):
-        score += 7
+        score += 12
 
+    # 🔥 7. Sensitivity boost for clearly risky cases.
+    if confidence >= 55 and clutter_score >= 35:
+        score += 10
+    if detected_count >= 3:
+        score += 8
+
+    # Clamp final score
     score = min(round(score, 2), 100)
 
-    if score >= 75:
+    # 🎯 Severity classification
+    if score >= 60:
         severity = "High"
         priority = "Urgent"
         recommendation = "Send cleanup team immediately"
-        estimated_time = "0-3 hours"
+        estimated_time = "0–3 hours"
         map_marker_color = "red"
-        insight = "Large or risky waste issue detected. Immediate action recommended."
+        insight = "Severe waste accumulation or hazardous condition detected."
 
-    elif score >= 45:
+    elif score >= 30:
         severity = "Medium"
         priority = "Normal"
-        recommendation = "Schedule cleanup team in current shift"
-        estimated_time = "6-12 hours"
+        recommendation = "Schedule cleanup team soon"
+        estimated_time = "6–12 hours"
         map_marker_color = "yellow"
-        insight = "Moderate waste issue detected. Cleanup should be scheduled soon."
+        insight = "Moderate waste detected requiring timely cleanup."
 
     else:
         severity = "Low"
         priority = "Low"
         recommendation = "Add to routine cleanup list"
-        estimated_time = "24-48 hours"
+        estimated_time = "24–48 hours"
         map_marker_color = "green"
-        insight = "Small or limited waste issue detected."
+        insight = "Minor waste issue detected."
 
     return {
         "severity": severity,
@@ -103,5 +106,9 @@ def calculate_severity(
         "estimated_time": estimated_time,
         "map_marker_color": map_marker_color,
         "insight": insight,
-        "impact_score": score
+        "impact_score": score,
+        "severity_reason": (
+            f"confidence={confidence}, clutter={clutter_score}, "
+            f"objects={detected_count}, nearby={nearby_count}, text={text_score}"
+        )
     }

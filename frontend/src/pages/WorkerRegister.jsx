@@ -173,7 +173,7 @@ export default function WorkerRegister() {
           <input
             type="text"
             name="assignedArea"
-            placeholder="Assigned Area"
+            placeholder="Assigned Area / Ward name"
             value={formData.assignedArea}
             onChange={handleChange}
             className="w-full border border-white/40 bg-white/70 px-4 py-3 rounded-2xl mb-4 text-sm text-emerald-950 placeholder:text-emerald-800/60 focus:outline-none focus:ring-2 focus:ring-emerald-400/90"
@@ -183,7 +183,7 @@ export default function WorkerRegister() {
             <input
               type="text"
               name="workerLatitude"
-              placeholder="Worker Latitude (optional)"
+              placeholder="Worker Latitude (optional, auto-derived from area if blank)"
               value={formData.workerLatitude}
               onChange={handleChange}
               className="w-full border border-white/40 bg-white/70 px-4 py-3 rounded-2xl text-sm text-emerald-950 placeholder:text-emerald-800/60 focus:outline-none focus:ring-2 focus:ring-emerald-400/90"
@@ -192,12 +192,16 @@ export default function WorkerRegister() {
             <input
               type="text"
               name="workerLongitude"
-              placeholder="Worker Longitude (optional)"
+              placeholder="Worker Longitude (optional, auto-derived from area if blank)"
               value={formData.workerLongitude}
               onChange={handleChange}
               className="w-full border border-white/40 bg-white/70 px-4 py-3 rounded-2xl text-sm text-emerald-950 placeholder:text-emerald-800/60 focus:outline-none focus:ring-2 focus:ring-emerald-400/90"
             />
           </div>
+
+          <p className="mb-4 rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs text-amber-900">
+            Enter the area/ward name and the system will try to derive your GPS automatically for nearest-job assignment.
+          </p>
 
           <button
             type="submit"

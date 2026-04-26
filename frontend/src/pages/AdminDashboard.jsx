@@ -6,6 +6,7 @@ export default function AdminDashboard() {
   const [reports, setReports] = useState([]);
   const [search, setSearch] = useState("");
   const [filter, setFilter] = useState("All");
+  const [syncingGps, setSyncingGps] = useState(false);
 
   const navigate = useNavigate();
 
@@ -17,34 +18,38 @@ export default function AdminDashboard() {
 
   useEffect(() => {
     fetchReports();
-  }, []);
 
-  const updateStatus = async (id, status) => {
-    await API.put(`/report/${id}`, { status });
-    fetchReports();
-  };
-
-  const assignNearestWorker = async (id) => {
-    try {
-      const response = await API.post(`/report/${id}/assign-worker`, {
-        admin_name: localStorage.getItem("user_name") || "Admin"
-      });
-
-      const distance = response?.data?.assignment_distance_km;
-      if (distance !== null && distance !== undefined) {
-        alert(`✅ Task assigned to nearest worker (${distance} km away)`);
-      } else {
-        alert("✅ Task assigned using fallback worker selection");
-      }
+    const interval = setInterval(() => {
       fetchReports();
-    } catch (err) {
-      alert(err?.response?.data?.error || "Failed to assign worker");
-    }
-  };
+    }, 5000);
+
+    return () => clearInterval(interval);
+  }, []);
 
   const deleteReport = async (id) => {
     await API.delete(`/report/${id}`);
     fetchReports();
+  };
+
+  const backfillWorkerGps = async () => {
+    try {
+      setSyncingGps(true);
+      const token = localStorage.getItem("token");
+      const response = await API.post(
+        "/admin/workers/backfill-gps",
+        {},
+        { headers: { Authorization: `Bearer ${token}` } }
+      );
+
+      const updated = response?.data?.updated_count ?? 0;
+      const skipped = response?.data?.skipped_count ?? 0;
+      alert(`✅ Worker GPS backfill complete. Updated ${updated}, skipped ${skipped}.`);
+      fetchReports();
+    } catch (err) {
+      alert(err?.response?.data?.error || "Failed to backfill worker GPS");
+    } finally {
+      setSyncingGps(false);
+    }
   };
 
   const logout = () => {
@@ -92,6 +97,29 @@ export default function AdminDashboard() {
     return "Minor waste detected";
   };
 
+  const getReportCode = (report) => {
+    const value = (report?.report_code || "").toString().trim().toUpperCase();
+    return /^[A-Z0-9]{4}$/.test(value) ? value : "----";
+  };
+
+  const getAreaLabel = (report) => {
+    if (
+      report?.lat !== null &&
+      report?.lng !== null &&
+      report?.lat !== undefined &&
+      report?.lng !== undefined
+    ) {
+      const lat = Number(report.lat);
+      const lng = Number(report.lng);
+
+      if (!Number.isNaN(lat) && !Number.isNaN(lng)) {
+        return `${lat.toFixed(4)}, ${lng.toFixed(4)}`;
+      }
+    }
+
+    return "Area unavailable";
+  };
+
   return (
     <div className="min-h-screen bg-gray-100">
 
@@ -106,6 +134,16 @@ export default function AdminDashboard() {
           className="bg-red-500 px-4 py-1 rounded hover:bg-red-600"
         >
           Logout
+        </button>
+      </div>
+
+      <div className="px-6 pt-4 flex justify-end">
+        <button
+          onClick={backfillWorkerGps}
+          disabled={syncingGps}
+          className="rounded-lg bg-emerald-600 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-700 disabled:opacity-50"
+        >
+          {syncingGps ? "Backfilling GPS..." : "Backfill Worker GPS"}
         </button>
       </div>
 
@@ -185,6 +223,14 @@ export default function AdminDashboard() {
                   🚨 ALERT: {r.issue_type}
                 </h2>
 
+                <p className="text-xs mt-2 font-semibold text-indigo-700">
+                  Report Code: {getReportCode(r)}
+                </p>
+
+                <p className="text-sm mt-1">
+                  Area: {getAreaLabel(r)}
+                </p>
+
                 <p className="text-sm mt-1">
                   📍 Location: {Number(r.lat).toFixed(4)}, {Number(r.lng).toFixed(4)}
                 </p>
@@ -221,23 +267,11 @@ export default function AdminDashboard() {
                   </span>
                 </div>
 
+                <p className="mt-3 text-xs text-emerald-700 font-medium">
+                  Auto-assigned to the nearest GPS-enabled worker when available.
+                </p>
+
                 <div className="flex gap-2 mt-4 flex-wrap">
-                  <button
-                    onClick={() => {
-                      assignNearestWorker(r.id);
-                    }}
-                    className="bg-blue-600 text-white px-3 py-1 rounded text-sm hover:bg-blue-700"
-                  >
-                    Assign Nearest Worker
-                  </button>
-
-                  <button
-                    onClick={() => updateStatus(r.id, "Resolved")}
-                    className="bg-green-600 text-white px-3 py-1 rounded text-sm hover:bg-green-700"
-                  >
-                    Mark Resolved
-                  </button>
-
                   <button
                     onClick={() => deleteReport(r.id)}
                     className="bg-red-500 text-white px-3 py-1 rounded text-sm hover:bg-red-600"

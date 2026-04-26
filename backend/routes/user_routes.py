@@ -3,6 +3,7 @@ from models.db import db, User
 from datetime import datetime, timedelta
 from werkzeug.security import generate_password_hash, check_password_hash
 from utils.jwt_handler import generate_token
+from utils.location_utils import geocode_area_to_coords
 from utils.sms_handler import send_otp_sms
 import re
 import random
@@ -72,6 +73,14 @@ def register():
         if role == "worker":
             parsed_worker_latitude = _parse_optional_float(worker_latitude, "worker_latitude")
             parsed_worker_longitude = _parse_optional_float(worker_longitude, "worker_longitude")
+
+            if parsed_worker_latitude is None or parsed_worker_longitude is None:
+                parsed_worker_latitude, parsed_worker_longitude = geocode_area_to_coords(assigned_area)
+
+            if parsed_worker_latitude is None or parsed_worker_longitude is None:
+                return jsonify({
+                    "error": "Unable to derive worker GPS from the area name. Please enter a more specific area or provide latitude/longitude."
+                }), 400
 
         # Hash the password
         hashed_password = generate_password_hash(password)

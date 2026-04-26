@@ -6,6 +6,7 @@ db = SQLAlchemy()
 
 class Report(db.Model):
     id = db.Column(db.Integer, primary_key=True)
+    report_code = db.Column(db.String(4), unique=True, index=True, nullable=True)
 
     # 📷 Image
     image_path = db.Column(db.String(200), nullable=False)

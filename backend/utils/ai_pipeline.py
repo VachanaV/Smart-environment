@@ -34,7 +34,7 @@ def _haversine_km(lat1, lon1, lat2, lon2):
 
 
 def _nearby_report_count(latitude, longitude, radius_km=0.5) -> int:
-    if not latitude or not longitude:
+    if latitude is None or longitude is None:
         return 0
 
     count = 0
@@ -81,6 +81,105 @@ def _find_duplicate(image_hash: str, p_hash: str) -> Report | None:
     return None
 
 
+def _duplicate_response(
+    duplicate: Report,
+    compressed_path: str,
+    image_hash: str,
+    p_hash: str
+) -> dict:
+    duplicate_priority = float(duplicate.priority or 30)
+    duplicate_severity = duplicate.severity or "Low"
+
+    return {
+        "image_path": compressed_path,
+        "image_hash": image_hash,
+        "perceptual_hash": p_hash,
+
+        "duplicate": True,
+        "duplicate_of_report_id": duplicate.id,
+
+        "authenticity_status": duplicate.authenticity_status or "Real",
+        "authenticity_score": duplicate.authenticity_score or 80.0,
+
+        "ai_result": duplicate.ai_result or "Garbage",
+        "confidence": duplicate.ai_confidence or 50.0,
+
+        "severity": duplicate_severity,
+        "priority": (
+            "Urgent" if duplicate_severity == "High"
+            else "Normal" if duplicate_severity == "Medium"
+            else "Low"
+        ),
+        "priority_score": int(round(duplicate_priority)),
+
+        "recommendation": "Duplicate image detected; reused previous AI result",
+        "estimated_time": "Based on original report",
+        "insight": "Duplicate detected by SHA/perceptual hash; skipped AI processing",
+        "impact_score": round(duplicate_priority, 2),
+
+        "map_marker_color": (
+            "red" if duplicate_severity == "High"
+            else "yellow" if duplicate_severity == "Medium"
+            else "green"
+        ),
+
+        "model_used": "duplicate-cache",
+        "detections": [],
+
+        "detected_count": 0,
+        "total_objects_seen": 0,
+        "clutter_score": 0,
+        "text_score": 0,
+
+        "garbage_explanation": "Result reused from previous matching report",
+        "severity_explanation": "Severity reused from previous matching report"
+    }
+
+
+def _fake_response(
+    compressed_path: str,
+    image_hash: str,
+    p_hash: str,
+    authenticity_score: float,
+    reason: str
+) -> dict:
+    return {
+        "image_path": compressed_path,
+        "image_hash": image_hash,
+        "perceptual_hash": p_hash,
+
+        "duplicate": False,
+        "duplicate_of_report_id": None,
+
+        "authenticity_status": "Fake",
+        "authenticity_score": authenticity_score,
+
+        "ai_result": "Rejected",
+        "confidence": 0.0,
+
+        "severity": "Low",
+        "priority": "Low",
+        "priority_score": 0,
+
+        "recommendation": "Reject report because image failed authenticity check",
+        "estimated_time": "Not applicable",
+        "insight": reason,
+        "impact_score": 0.0,
+        "map_marker_color": "gray",
+
+        "model_used": "authenticity-check",
+        "detections": [],
+
+        "detected_count": 0,
+        "total_objects_seen": 0,
+        "clutter_score": 0,
+        "text_score": 0,
+
+        "garbage_explanation": "Garbage detection skipped because authenticity failed",
+        "severity_explanation": "Severity defaulted to low due to rejection"
+    }
+
+
 def analyze_report_image(
     image_path: str,
     description: str = "",
@@ -95,94 +194,32 @@ def analyze_report_image(
     image_hash = sha256_hash(compressed_path)
     p_hash = perceptual_hash(compressed_path)
 
-    # 3. Check duplicate / cache
+    # 3. Check duplicate/cache
     duplicate = _find_duplicate(image_hash, p_hash)
 
     if duplicate:
-        duplicate_priority = duplicate.priority or 30
-        duplicate_severity = duplicate.severity or "Low"
-
-        return {
-            "image_path": compressed_path,
-            "image_hash": image_hash,
-            "perceptual_hash": p_hash,
-
-            "duplicate": True,
-            "duplicate_of_report_id": duplicate.id,
-
-            "authenticity_status": duplicate.authenticity_status or "Real",
-            "authenticity_score": duplicate.authenticity_score or 80.0,
-
-            "ai_result": duplicate.ai_result or "Garbage",
-            "confidence": duplicate.ai_confidence or 50.0,
-
-            "severity": duplicate_severity,
-            "priority": duplicate_priority,
-            "priority_score": int(round(duplicate_priority)),
-
-            "recommendation": "Duplicate image detected; reused previous AI result",
-            "estimated_time": "Based on original report",
-            "insight": "Duplicate detected by SHA/perceptual hash; skipped AI processing",
-            "impact_score": round(duplicate_priority / 10, 1),
-
-            "map_marker_color": (
-                "red" if duplicate_severity == "High"
-                else "yellow" if duplicate_severity == "Medium"
-                else "green"
-            ),
-
-            "model_used": "duplicate-cache",
-            "detections": [],
-
-            "detected_count": 0,
-            "clutter_score": 0,
-            "text_score": 0,
-
-            "garbage_explanation": "Result reused from previous matching report",
-            "severity_explanation": "Severity reused from previous matching report"
-        }
+        return _duplicate_response(
+            duplicate=duplicate,
+            compressed_path=compressed_path,
+            image_hash=image_hash,
+            p_hash=p_hash
+        )
 
     # 4. Authenticity check
     authenticity = validate_image_authenticity(compressed_path)
 
     authenticity_status = authenticity.get("authenticity_status", "Suspicious")
     authenticity_score = float(authenticity.get("authenticity_score", 50.0))
+    authenticity_reason = authenticity.get("reason", "Image authenticity checked")
 
     if authenticity_status == "Fake" or authenticity_score < 30:
-        return {
-            "image_path": compressed_path,
-            "image_hash": image_hash,
-            "perceptual_hash": p_hash,
-
-            "duplicate": False,
-            "duplicate_of_report_id": None,
-
-            "authenticity_status": "Fake",
-            "authenticity_score": authenticity_score,
-
-            "ai_result": "Rejected",
-            "confidence": 0.0,
-
-            "severity": "Low",
-            "priority": 0,
-            "priority_score": 0,
-
-            "recommendation": "Reject report because image failed authenticity check",
-            "estimated_time": "Not applicable",
-            "insight": authenticity.get("reason", "Image authenticity failed"),
-            "impact_score": 0.0,
-            "map_marker_color": "gray",
-
-            "model_used": "authenticity-check",
-            "detections": [],
-
-            "detected_count": 0,
-            "clutter_score": 0,
-            "text_score": 0,
-
-            "garbage_explanation": "Garbage detection skipped because authenticity failed",
-            "severity_explanation": "Severity defaulted to low due to rejection"
-        }
+        return _fake_response(
+            compressed_path=compressed_path,
+            image_hash=image_hash,
+            p_hash=p_hash,
+            authenticity_score=authenticity_score,
+            reason=authenticity_reason
+        )
 
     # 5. Hybrid garbage detection
     yolo_data = detect_waste(
@@ -205,6 +242,17 @@ def analyze_report_image(
         clutter_score=float(yolo_data.get("clutter_score", 0.0)),
         text_score=float(yolo_data.get("text_score", 0.0))
     )
+
+    # Debug output in backend terminal
+    print("AI DEBUG →", {
+        "ai_result": yolo_data.get("ai_result"),
+        "confidence": yolo_data.get("confidence"),
+        "clutter_score": yolo_data.get("clutter_score"),
+        "detected_count": yolo_data.get("detected_count"),
+        "total_objects_seen": yolo_data.get("total_objects_seen"),
+        "severity": severity_data.get("severity"),
+        "priority_score": severity_data.get("priority_score")
+    })
 
     # 8. Final response
     return {

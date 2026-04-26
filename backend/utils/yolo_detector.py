@@ -10,6 +10,7 @@ try:
 except ImportError:
     YOLO = None
 
+
 _MODEL = None
 
 WASTE_KEYWORDS = [
@@ -31,8 +32,10 @@ HIGH_RISK_KEYWORDS = {
 
 def _load_model():
     global _MODEL
+
     if _MODEL is None and YOLO is not None:
         _MODEL = YOLO("yolov8n.pt")
+
     return _MODEL
 
 
@@ -43,15 +46,17 @@ def is_waste_detected(class_name: str) -> bool:
 
 def _image_clutter_score(image_path: str) -> dict:
     """
-    Returns adaptive visual scores:
-    - edge_ratio: how visually cluttered the scene is
-    - texture_score: how irregular/messy the image is
-    - color_noise_score: rough estimate of mixed waste/colors
-    - final_clutter_score: 0 to 100
+    Calculates image messiness score using:
+    - edge density
+    - texture variance
+    - color noise
+
+    Output score range: 0 to 100
     """
 
     try:
         image = cv2.imread(image_path)
+
         if image is None:
             return {
                 "edge_ratio": 0,
@@ -75,10 +80,8 @@ def _image_clutter_score(image_path: str) -> dict:
         texture_var = float(cv2.Laplacian(blurred, cv2.CV_64F).var())
 
         hsv = cv2.cvtColor(image, cv2.COLOR_BGR2HSV)
-        saturation = hsv[:, :, 1]
-        saturation_std = float(np.std(saturation))
+        saturation_std = float(np.std(hsv[:, :, 1]))
 
-        # Convert raw values into 0-100 scores
         edge_score = min(edge_ratio / 0.16 * 100, 100)
         texture_score = min(texture_var / 300 * 100, 100)
         color_noise_score = min(saturation_std / 80 * 100, 100)
@@ -121,6 +124,30 @@ def _severity_hint_from_text(description: str, issue_type: str) -> int:
     return min(score, 30)
 
 
+def _response(
+    ai_result: str,
+    confidence: float,
+    detections=None,
+    detected_count: int = 0,
+    total_objects_seen: int = 0,
+    clutter_score: float = 0,
+    text_score: float = 0,
+    model_used: str = "unknown",
+    detection_reason: str = ""
+) -> dict:
+    return {
+        "ai_result": ai_result,
+        "confidence": round(float(confidence), 2),
+        "detections": detections or [],
+        "detected_count": detected_count,
+        "total_objects_seen": total_objects_seen,
+        "clutter_score": clutter_score,
+        "text_score": text_score,
+        "model_used": model_used,
+        "detection_reason": detection_reason
+    }
+
+
 def detect_waste(image_path: str, description: str = "", issue_type: str = "") -> dict:
     model = _load_model()
 
@@ -131,32 +158,28 @@ def detect_waste(image_path: str, description: str = "", issue_type: str = "") -
     clutter_score = clutter_data["clutter_score"]
     text_score = _severity_hint_from_text(description, issue_type)
 
-    # ---------------------------
-    # If YOLO is not available
-    # ---------------------------
+    # If YOLO is not installed, use fallback only
     if model is None:
         confidence = min(20 + clutter_score * 0.65 + text_score, 92)
 
-        if confidence >= 45:
-            return {
-                "ai_result": "Garbage",
-                "confidence": round(confidence, 2),
-                "detections": [],
-                "detected_count": 0,
-                "clutter_score": clutter_score,
-                "text_score": text_score,
-                "model_used": "adaptive_fallback"
-            }
+        if confidence >= 55 or clutter_score >= 55:
+            return _response(
+                ai_result="Garbage",
+                confidence=confidence,
+                clutter_score=clutter_score,
+                text_score=text_score,
+                model_used="adaptive_fallback",
+                detection_reason="YOLO unavailable; garbage detected using clutter/text fallback."
+            )
 
-        return {
-            "ai_result": "Not Garbage",
-            "confidence": round(confidence, 2),
-            "detections": [],
-            "detected_count": 0,
-            "clutter_score": clutter_score,
-            "text_score": text_score,
-            "model_used": "adaptive_fallback"
-        }
+        return _response(
+            ai_result="Not Garbage",
+            confidence=confidence,
+            clutter_score=clutter_score,
+            text_score=text_score,
+            model_used="adaptive_fallback",
+            detection_reason="YOLO unavailable; fallback evidence not enough for garbage."
+        )
 
     try:
         results = model.predict(
@@ -177,25 +200,25 @@ def detect_waste(image_path: str, description: str = "", issue_type: str = "") -
 
                 cls_id = int(box.cls[0])
                 class_name = str(names.get(cls_id, "object")).lower()
-                confidence = float(box.conf[0]) * 100
+                box_confidence = float(box.conf[0]) * 100
                 xyxy = [round(float(v), 2) for v in box.xyxy[0].tolist()]
 
                 if is_waste_detected(class_name):
                     detections.append({
                         "class": class_name,
-                        "confidence": round(confidence, 2),
+                        "confidence": round(box_confidence, 2),
                         "bbox": xyxy
                     })
 
         detected_count = len(detections)
         best_yolo_conf = max([d["confidence"] for d in detections], default=0)
 
-        # Adaptive confidence calculation
+        # Adaptive confidence: changes based on image content
         confidence = (
-            best_yolo_conf * 0.45
-            + clutter_score * 0.35
-            + min(total_boxes * 4, 25)
-            + text_score
+            best_yolo_conf * 0.50
+            + clutter_score * 0.25
+            + min(total_boxes * 5, 30)
+            + text_score * 0.80
         )
 
         if detected_count >= 5:
@@ -207,42 +230,60 @@ def detect_waste(image_path: str, description: str = "", issue_type: str = "") -
         if keyword_hit:
             confidence += 5
 
-        confidence = min(confidence, 96)
+        confidence = max(0, min(confidence, 96))
 
-        # Decision rules
-        if detections or confidence >= 45 or clutter_score >= 45:
-            return {
-                "ai_result": "Garbage",
-                "confidence": round(confidence, 2),
-                "detections": detections,
-                "detected_count": detected_count,
-                "total_objects_seen": total_boxes,
-                "clutter_score": clutter_score,
-                "text_score": text_score,
-                "model_used": "yolo+adaptive_clutter"
-            }
+        # Strong rejection first
+        if not detections and confidence < 40 and clutter_score < 40:
+            return _response(
+                ai_result="Not Garbage",
+                confidence=confidence,
+                detections=[],
+                detected_count=detected_count,
+                total_objects_seen=total_boxes,
+                clutter_score=clutter_score,
+                text_score=text_score,
+                model_used="strict_filter",
+                detection_reason="Low YOLO evidence, low clutter, and low confidence."
+            )
 
-        return {
-            "ai_result": "Not Garbage",
-            "confidence": round(confidence, 2),
-            "detections": detections,
-            "detected_count": detected_count,
-            "total_objects_seen": total_boxes,
-            "clutter_score": clutter_score,
-            "text_score": text_score,
-            "model_used": "yolo+adaptive_clutter"
-        }
+        # Garbage decision
+        if detections or confidence >= 55 or clutter_score >= 55:
+            return _response(
+                ai_result="Garbage",
+                confidence=confidence,
+                detections=detections,
+                detected_count=detected_count,
+                total_objects_seen=total_boxes,
+                clutter_score=clutter_score,
+                text_score=text_score,
+                model_used="yolo+adaptive_clutter",
+                detection_reason="Garbage detected using YOLO objects, clutter score, or text hints."
+            )
+
+        # Final not-garbage decision
+        return _response(
+            ai_result="Not Garbage",
+            confidence=confidence,
+            detections=detections,
+            detected_count=detected_count,
+            total_objects_seen=total_boxes,
+            clutter_score=clutter_score,
+            text_score=text_score,
+            model_used="yolo+adaptive_clutter",
+            detection_reason="Evidence was below garbage detection threshold."
+        )
 
     except Exception as e:
         confidence = min(35 + clutter_score * 0.6 + text_score, 85)
 
-        return {
-            "ai_result": "Garbage" if confidence >= 45 else "Not Garbage",
-            "confidence": round(confidence, 2),
-            "detections": [],
-            "detected_count": 0,
-            "clutter_score": clutter_score,
-            "text_score": text_score,
-            "model_used": "error_adaptive_fallback",
-            "error": str(e)
-        }
+        return _response(
+            ai_result="Garbage" if confidence >= 55 else "Not Garbage",
+            confidence=confidence,
+            detections=[],
+            detected_count=0,
+            total_objects_seen=0,
+            clutter_score=clutter_score,
+            text_score=text_score,
+            model_used="error_adaptive_fallback",
+            detection_reason=f"YOLO error fallback used: {str(e)}"
+        )

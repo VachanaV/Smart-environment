@@ -5,6 +5,7 @@ import L from "leaflet";
 import "leaflet/dist/leaflet.css";
 import API from "../services/api";
 import "./WorkerDashboard.css";
+const FALLBACK_IMAGE_URL = "http://localhost:5000/uploads/garbage.jpg";
 
 const fallbackDashboard = {
   profile: {
@@ -37,6 +38,11 @@ function markerIcon(priority) {
   });
 }
 
+function getReportCode(task) {
+  const value = (task?.reportCode || "").toString().trim().toUpperCase();
+  return /^[A-Z0-9]{4}$/.test(value) ? value : "----";
+}
+
 function getCurrentPosition() {
   return new Promise((resolve, reject) => {
     if (!navigator.geolocation) {
@@ -62,6 +68,7 @@ export default function WorkerDashboard() {
   const [proofFile, setProofFile] = useState(null);
   const [proofPreview, setProofPreview] = useState("");
   const [submittingProof, setSubmittingProof] = useState(false);
+  const [failedTaskImages, setFailedTaskImages] = useState({});
 
   const token = localStorage.getItem("token");
   const role = localStorage.getItem("role");
@@ -254,7 +261,20 @@ export default function WorkerDashboard() {
                   <Popup>
                     <div className="popup-content">
                       <h4>{task.issueType}</h4>
-                      {task.image && <img src={task.image} alt={task.issueType} />}
+                      <p><strong>Report Code:</strong> {getReportCode(task)}</p>
+                      <p><strong>Area:</strong> {task.locationLabel || "Area unavailable"}</p>
+                      {task.image && (
+                        <img
+                          src={failedTaskImages[`popup-${task.id}`] ? FALLBACK_IMAGE_URL : task.image}
+                          alt={task.issueType}
+                          onError={() => {
+                            setFailedTaskImages((current) => ({
+                              ...current,
+                              [`popup-${task.id}`]: true
+                            }));
+                          }}
+                        />
+                      )}
                       <p><strong>Description:</strong> {task.description}</p>
                       <p><strong>Location:</strong> {task.locationLabel}</p>
                       <p><strong>Priority:</strong> {task.priority}</p>
@@ -281,13 +301,27 @@ export default function WorkerDashboard() {
                 </div>
 
                 <div className="task-meta">
+                  <p><strong>Report Code:</strong> {getReportCode(task)}</p>
+                  <p><strong>Area:</strong> {task.ward || "Area unavailable"}</p>
                   <p><strong>Location / Ward:</strong> {task.ward}</p>
                   <p><strong>Time Reported:</strong> {task.reportedAt}</p>
                   <p><strong>Current Status:</strong> {task.status}</p>
                 </div>
 
                 <p className="task-description">{task.description}</p>
-                {task.image && <img src={task.image} alt={task.issueType} className="task-image" />}
+                {task.image && (
+                  <img
+                    src={failedTaskImages[`card-${task.id}`] ? FALLBACK_IMAGE_URL : task.image}
+                    alt={task.issueType}
+                    className="task-image"
+                    onError={() => {
+                      setFailedTaskImages((current) => ({
+                        ...current,
+                        [`card-${task.id}`]: true
+                      }));
+                    }}
+                  />
+                )}
               </article>
             ))}
           </div>
@@ -305,7 +339,7 @@ export default function WorkerDashboard() {
                 <option value="">Select task</option>
                 {assignedTasks.map((task) => (
                   <option key={task.id} value={task.id}>
-                    {task.id} - {task.issueType}
+                    {getReportCode(task)} - {task.issueType}
                   </option>
                 ))}
               </select>

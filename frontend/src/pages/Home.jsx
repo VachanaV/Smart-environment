@@ -42,6 +42,22 @@ function HeatmapLayer({ reports }) {
 export default function Home() {
   const [reports, setReports] = useState([]);
 
+  const getReportCode = (report) => {
+    const value = (report?.report_code || "").toString().trim().toUpperCase();
+    return /^[A-Z0-9]{4}$/.test(value) ? value : "----";
+  };
+
+  const getAreaLabel = (report) => {
+    const lat = Number(report?.lat);
+    const lng = Number(report?.lng);
+
+    if (!Number.isNaN(lat) && !Number.isNaN(lng)) {
+      return `${lat.toFixed(4)}, ${lng.toFixed(4)}`;
+    }
+
+    return "Area unavailable";
+  };
+
   useEffect(() => {
     API.get("/reports")
       .then(res => setReports(res.data))
@@ -83,6 +99,14 @@ export default function Home() {
 
               <h3 className="font-bold text-lg">{r.issue_type}</h3>
               <p className="text-sm">{r.description}</p>
+
+              <p className="text-xs mt-1 font-semibold text-indigo-700">
+                Report Code: {getReportCode(r)}
+              </p>
+
+              <p className="text-xs text-gray-700">
+                Area: {getAreaLabel(r)}
+              </p>
 
               <p className={`text-xs mt-1 ${
                 r.status === "Resolved"

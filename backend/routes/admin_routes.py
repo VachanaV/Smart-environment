@@ -3,9 +3,11 @@ import random
 import re
 
 from flask import Blueprint, jsonify, request
+from flask_jwt_extended import get_jwt_identity, jwt_required
 from werkzeug.security import check_password_hash, generate_password_hash
 
-from models.db import AdminAccount, db
+from models.db import AdminAccount, User, db
+from utils.location_utils import geocode_area_to_coords
 from utils.jwt_handler import generate_token
 from utils.sms_handler import send_otp_sms
 
@@ -19,6 +21,16 @@ def _normalize_phone(phone_value):
 def _validate_bbmp_email(email_value):
     email = (email_value or "").strip().lower()
     return bool(email) and email.endswith("@bbmp.com") and "@" in email
+
+
+def _get_admin_or_error():
+    phone = get_jwt_identity()
+    admin = AdminAccount.query.filter_by(phone=phone).first()
+
+    if not admin:
+        return None, (jsonify({"error": "Admin not found"}), 404)
+
+    return admin, None
 
 
 @admin_bp.route("/admin/register", methods=["POST"])
@@ -151,3 +163,55 @@ def verify_admin_otp():
         }), 200
     except Exception as exc:
         return jsonify({"error": f"Login failed: {str(exc)}"}), 500
+
+
+@admin_bp.route("/admin/workers/backfill-gps", methods=["POST"])
+@jwt_required()
+def backfill_worker_gps():
+    admin, error_response = _get_admin_or_error()
+    if error_response:
+        return error_response
+
+    workers = User.query.filter_by(role="worker").all()
+    updated = []
+    skipped = []
+
+    for worker in workers:
+        if worker.worker_latitude is not None and worker.worker_longitude is not None:
+            skipped.append({
+                "phone": worker.phone,
+                "name": worker.name,
+                "reason": "GPS already present"
+            })
+            continue
+
+        lat, lon = geocode_area_to_coords(worker.address)
+
+        if lat is None or lon is None:
+            skipped.append({
+                "phone": worker.phone,
+                "name": worker.name,
+                "reason": "Could not geocode area"
+            })
+            continue
+
+        worker.worker_latitude = lat
+        worker.worker_longitude = lon
+        updated.append({
+            "phone": worker.phone,
+            "name": worker.name,
+            "assigned_area": worker.address,
+            "worker_latitude": lat,
+            "worker_longitude": lon
+        })
+
+    db.session.commit()
+
+    return jsonify({
+        "message": "Worker GPS backfill completed",
+        "updated_count": len(updated),
+        "skipped_count": len(skipped),
+        "updated_workers": updated,
+        "skipped_workers": skipped,
+        "performed_by": admin.name
+    }), 200

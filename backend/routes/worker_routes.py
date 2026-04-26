@@ -28,9 +28,31 @@ def _get_worker_or_error():
 def _image_url(value):
     if not value:
         return None
+
     if value.startswith("http://") or value.startswith("https://"):
         return value
-    return f"http://localhost:5000/uploads/{value}"
+
+    filename = os.path.basename(value.strip())
+    if not filename:
+        return None
+
+    direct_path = os.path.join(Config.UPLOAD_FOLDER, filename)
+    if os.path.exists(direct_path):
+        return f"http://localhost:5000/uploads/{filename}"
+
+    stem, _ = os.path.splitext(filename)
+    for extension in (".jpg", ".jpeg", ".png", ".webp"):
+        fallback_name = f"{stem}{extension}"
+        fallback_path = os.path.join(Config.UPLOAD_FOLDER, fallback_name)
+        if os.path.exists(fallback_path):
+            return f"http://localhost:5000/uploads/{fallback_name}"
+
+    # Last-resort placeholder to avoid broken image icons on worker cards.
+    placeholder = os.path.join(Config.UPLOAD_FOLDER, "garbage.jpg")
+    if os.path.exists(placeholder):
+        return "http://localhost:5000/uploads/garbage.jpg"
+
+    return None
 
 
 def _serialize_report(report):
@@ -42,6 +64,7 @@ def _serialize_report(report):
 
     return {
         "id": report.id,
+        "reportCode": report.report_code,
         "issueType": report.issue_type,
         "ward": location_label,
         "priority": (report.severity or "Low").lower(),
@@ -79,13 +102,27 @@ def get_worker_dashboard():
     tasks = Report.query.filter_by(assigned_worker_phone=worker.phone).order_by(Report.timestamp.desc()).all()
     notifications = WorkerNotification.query.filter_by(worker_phone=worker.phone).order_by(WorkerNotification.created_at.desc()).all()
 
-    assigned_tasks = [task for task in tasks if task.status in ["Assigned", "In Progress"]]
-    history = [task for task in tasks if task.status in ["Completed", "Resolved"]]
+    active_statuses = ["Assigned", "In Progress", "Reopened"]
+    active_tasks_count = len([task for task in tasks if task.status in active_statuses])
+
+    # Keep all worker jobs visible in Assigned Tasks, including completed ones.
+    assigned_tasks = tasks
+    history = [
+        task
+        for task in tasks
+        if task.status in [
+            "Worker Proof Submitted",
+            "AI Verified",
+            "Awaiting Citizen Confirmation",
+            "Completed",
+            "Resolved"
+        ]
+    ]
 
     summary = {
         "workerName": worker.name,
         "assignedWard": worker.address,
-        "tasksToday": len(assigned_tasks),
+        "tasksToday": active_tasks_count,
         "completedTasks": len(history)
     }
 
@@ -154,9 +191,10 @@ def submit_proof():
         task.false_completion_flag = verification.get("false_completion_flag", False)
 
         if verification.get("verified"):
-            task.status = "Awaiting Citizen Confirmation"
-            task.resolution_status = "AI Verified"
-            notification_detail = f"Proof submitted for report #{task.id}. Awaiting citizen confirmation."
+            task.status = "Resolved"
+            task.resolution_status = "Resolved"
+            task.resolved_time = datetime.utcnow()
+            notification_detail = f"Proof submitted for report #{task.id}. Automatically marked resolved."
             notification_category = "success"
         else:
             task.status = "Reopened"

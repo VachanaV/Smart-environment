@@ -9,9 +9,27 @@ from routes.worker_routes import worker_bp
 from flask_jwt_extended import JWTManager
 from sqlalchemy import inspect, text
 import os
+import random
+import string
 
 app = Flask(__name__)
 app.config.from_object(Config)
+
+
+def _is_valid_report_code(value):
+    if not isinstance(value, str):
+        return False
+    code = value.strip().upper()
+    return len(code) == 4 and code.isalnum()
+
+
+def _generate_report_code(used_codes):
+    charset = string.ascii_uppercase + string.digits
+    for _ in range(200):
+        candidate = "".join(random.choices(charset, k=4))
+        if candidate not in used_codes:
+            return candidate
+    raise RuntimeError("Unable to generate unique 4-character report code")
 
 # Enable CORS with proper configuration
 CORS(app, resources={
@@ -163,6 +181,11 @@ with app.app_context():
             "ALTER TABLE report ADD COLUMN false_completion_flag BOOLEAN DEFAULT 0"
         )
 
+    if "report_code" not in report_columns:
+        alter_statements.append(
+            "ALTER TABLE report ADD COLUMN report_code VARCHAR(4)"
+        )
+
     # -----------------------------
     # User table migrations
     # -----------------------------
@@ -186,7 +209,42 @@ with app.app_context():
     for statement in user_alter_statements:
         db.session.execute(text(statement))
 
-    if alter_statements or user_alter_statements:
+    # Backfill/normalize report_code so every report has a unique 4-char alphanumeric code.
+    report_rows = db.session.execute(
+        text("SELECT id, report_code FROM report ORDER BY id ASC")
+    ).fetchall()
+
+    seen_codes = set()
+    report_updates = []
+
+    for row in report_rows:
+        report_id = row[0]
+        existing_code = row[1]
+
+        normalized = existing_code.strip().upper() if isinstance(existing_code, str) else ""
+        is_valid_unique = _is_valid_report_code(normalized) and normalized not in seen_codes
+
+        if is_valid_unique:
+            seen_codes.add(normalized)
+            if normalized != existing_code:
+                report_updates.append((report_id, normalized))
+            continue
+
+        generated = _generate_report_code(seen_codes)
+        seen_codes.add(generated)
+        report_updates.append((report_id, generated))
+
+    for report_id, code in report_updates:
+        db.session.execute(
+            text("UPDATE report SET report_code = :code WHERE id = :id"),
+            {"code": code, "id": report_id}
+        )
+
+    db.session.execute(
+        text("CREATE UNIQUE INDEX IF NOT EXISTS ix_report_report_code ON report(report_code)")
+    )
+
+    if alter_statements or user_alter_statements or report_updates:
         db.session.commit()
 
 

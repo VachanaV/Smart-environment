@@ -13,8 +13,6 @@ export default function CitizenNavbar() {
       <Link to="/home">Home</Link>
       <Link to="/report">Report Issue</Link>
       <Link to="/reports">View Reports</Link>
-      <Link to="/awareness">Awareness</Link>
-      <Link to="/alerts">Alerts</Link>
 
       <button onClick={logout} className="ml-auto">
         Logout

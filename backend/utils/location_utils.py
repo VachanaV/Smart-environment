@@ -1,4 +1,7 @@
+import json
 import math
+import urllib.parse
+import urllib.request
 
 def calculate_distance_meters(lat1, lon1, lat2, lon2):
     """
@@ -49,3 +52,38 @@ def is_inside_geofence(original_lat, original_lon, current_lat, current_lon, max
         return False, None
 
     return distance <= max_distance, round(distance, 2)
+
+
+def geocode_area_to_coords(area_name):
+    """
+    Try to resolve an area or ward name to GPS coordinates.
+    Returns (latitude, longitude) or (None, None).
+    """
+
+    area_name = (area_name or "").strip()
+    if not area_name:
+        return None, None
+
+    query = f"{area_name}, Bengaluru, Karnataka, India"
+    url = "https://nominatim.openstreetmap.org/search?" + urllib.parse.urlencode({
+        "q": query,
+        "format": "jsonv2",
+        "limit": 1
+    })
+
+    request_obj = urllib.request.Request(
+        url,
+        headers={"User-Agent": "Smart-Environment/1.0 (geocoding)"}
+    )
+
+    with urllib.request.urlopen(request_obj, timeout=10) as response:
+        payload = json.loads(response.read().decode("utf-8"))
+
+    if not payload:
+        return None, None
+
+    first = payload[0]
+    try:
+        return float(first.get("lat")), float(first.get("lon"))
+    except (TypeError, ValueError):
+        return None, None
